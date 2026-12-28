@@ -1,0 +1,121 @@
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Create project
+        run: |
+          mkdir -p app/src/main/java/com/my/satremote
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          rootProject.name = "SatRemote"
+          include ':app'
+          EOF
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.7.3' }
+          android {
+              namespace 'com.my.satremote'
+              compileSdk 35
+              defaultConfig {
+                  applicationId 'com.my.satremote'
+                  minSdk 23
+                  targetSdk 35
+                  versionCode 1
+                  versionName '0.1'
+              }
+          }
+          EOF
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET"/>
+              <application android:label="Sat Remote"
+                  android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+                  <activity android:name=".MainActivity" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+          cat > app/src/main/java/com/my/satremote/MainActivity.java <<'EOF'
+          package com.my.satremote;
+
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.text.InputType;
+          import android.widget.*;
+          import java.net.InetSocketAddress;
+          import java.net.Socket;
+
+          public class MainActivity extends Activity {
+              @Override
+              protected void onCreate(Bundle state) {
+                  super.onCreate(state);
+                  LinearLayout box = new LinearLayout(this);
+                  box.setOrientation(LinearLayout.VERTICAL);
+                  box.setPadding(48, 96, 48, 48);
+                  box.setFitsSystemWindows(true);
+
+                  EditText ip = new EditText(this);
+                  ip.setHint("IP الرسيفر مثل 192.168.1.5");
+                  ip.setInputType(InputType.TYPE_CLASS_PHONE);
+                  Button scan = new Button(this);
+                  scan.setText("فحص");
+                  TextView result = new TextView(this);
+                  result.setTextSize(22);
+
+                  box.addView(ip);
+                  box.addView(scan);
+                  box.addView(result);
+                  setContentView(box);
+
+                  scan.setOnClickListener(v -> {
+                      String host = ip.getText().toString().trim();
+                      if (host.isEmpty()) {
+                          result.setText("اكتب IP الرسيفر أولاً");
+                          return;
+                      }
+                      scan.setEnabled(false);
+                      result.setText("جاري الفحص...");
+                      new Thread(() -> {
+                          StringBuilder out = new StringBuilder();
+                          for (int port : new int[]{20000, 20001}) {
+                              out.append("المنفذ ").append(port)
+                                 .append(isOpen(host, port) ? ": مفتوح ✅\n" : ": مغلق ❌\n");
+                          }
+                          runOnUiThread(() -> {
+                              result.setText(out.toString());
+                              scan.setEnabled(true);
+                          });
+                      }).start();
+                  });
+              }
+
+              private boolean isOpen(String host, int port) {
+                  try (Socket s = new Socket()) {
+                      s.connect(new InetSocketAddress(host, port), 2000);
+                      return true;
+                  } catch (Exception e) {
+                      return false;
+                  }
+              }
+          }
+          EOF
+      - run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SatRemote
+          path: app/build/outputs/apk/debug/app-debug.apk
