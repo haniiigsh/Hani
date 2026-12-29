@@ -29,8 +29,8 @@ jobs:
                   applicationId 'com.my.satremote'
                   minSdk 23
                   targetSdk 35
-                  versionCode 5
-                  versionName '0.5'
+                  versionCode 7
+                  versionName '0.7'
               }
           }
           EOF
@@ -127,32 +127,26 @@ jobs:
 
                   LinearLayout root = column();
                   root.setFitsSystemWindows(true);
-                  root.setBackgroundColor(Color.parseColor(dark ? "#101114" : "#F2F2F5"));
-                  LinearLayout top = new LinearLayout(this);
-                  top.addView(button(dark ? "☀" : "🌙", null, () -> {
-                      getPreferences(MODE_PRIVATE).edit().putBoolean("dark", !dark).apply();
-                      recreate();
-                  }), dp(48), dp(44));
+                  root.setBackgroundColor(Color.parseColor("#" + pref(dark ? "bgDark" : "bgLight", dark ? "101114" : "F2F2F5")));
                   status = new TextView(this);
-                  status.setText(host);
-                  status.setGravity(Gravity.CENTER);
-                  top.addView(status, new LinearLayout.LayoutParams(0, dp(44), 1));
-                  top.addView(button("🎨", null, this::styles), dp(48), dp(44));
-                  root.addView(top);
+              status.setText(host);
+              status.setGravity(Gravity.CENTER);
+              root.addView(status, new LinearLayout.LayoutParams(-1, dp(36)));
 
-                  page = new FrameLayout(this);
+              page = new FrameLayout(this);
                   root.addView(page, new LinearLayout.LayoutParams(-1, 0, 1));
 
                   LinearLayout bar = new LinearLayout(this);
-                  String[] names = {"🎮\nالريموت", "🧭\nالبوصلة", "🔍\nبحث"};
-                  for (int i = 0; i < 3; i++) {
+                  String[] names = {"🎮\nالريموت", "🧭\nالبوصلة", "📁\nالملفات", "⚙\nالإعدادات", "🔍\nالرسيفر"};
+                  for (int i = 0; i < 5; i++) {
                       final int n = i;
                       Button b = button(names[i], null, () -> {
-                          if (n == 2) scan(); else show(n);
+                          if (n == 4) scan(); else show(n);
                       });
-                      b.setTextSize(12);
+                      b.setTextSize(10);
+                      b.setPadding(0, 0, 0, 0);
                       tabs.add(b);
-                      bar.addView(b, new LinearLayout.LayoutParams(0, dp(58), 1));
+                      bar.addView(b, new LinearLayout.LayoutParams(0, dp(52), 1));
                   }
                   root.addView(bar);
                   setContentView(root);
@@ -188,20 +182,158 @@ jobs:
                   page.addView(scroll);
                   for (int i = 0; i < tabs.size(); i++)
                       tabs.get(i).setTextColor(i == n ? Color.parseColor("#" + accent()) : dark ? Color.WHITE : Color.BLACK);
-                  if (n == 0) remote(box); else compass(box);
+                  if (n == 0) remote(box);
+                  else if (n == 1) compass(box);
+                  else if (n == 2) files(box);
+                  else settings(box);
               }
 
               private String accent() {
                   return pref("accent", accents[0]);
               }
 
-              private void styles() {
-                  String[] items = {"أزرق", "تركواز", "بنفسجي", "أحمر", "برتقالي", "أزرار دائرية", "أزرار مربعة", "حواف ناعمة"};
-                  String[] radius = {"30", "4", "14"};
-                  new AlertDialog.Builder(this).setTitle("اللون والشكل").setItems(items, (d, i) -> {
-                      if (i < 5) save("accent", accents[i]); else save("radius", radius[i - 5]);
+              private String keyColor() {
+                  return pref(dark ? "keyDark" : "keyLight", dark ? "2C2F38" : "FFFFFF");
+              }
+
+              private void swatches(LinearLayout box, String title, String key, String[] colors) {
+                  label(box, title);
+                  LinearLayout r = null;
+                  for (int i = 0; i < colors.length; i++) {
+                      if (i % 5 == 0) {
+                          r = new LinearLayout(this);
+                          box.addView(r);
+                      }
+                      String c = colors[i];
+                      String current = key.equals("accent") ? accent() : pref(key, colors[0]);
+                      r.addView(button(c.equals(current) ? "✓" : "", c, () -> {
+                          save(key, c);
+                          recreate();
+                      }), new LinearLayout.LayoutParams(0, dp(46), 1));
+                  }
+              }
+
+              private void choices(LinearLayout box, String title, String key, String def, String[] names, String[] values) {
+                  label(box, title);
+                  View[] views = new View[names.length];
+                  for (int i = 0; i < names.length; i++) {
+                      String v = values[i];
+                      views[i] = button((v.equals(pref(key, def)) ? "✓ " : "") + names[i], null, () -> {
+                          save(key, v);
+                          recreate();
+                      });
+                  }
+                  row(box, views);
+              }
+
+              private void settings(LinearLayout box) {
+                  box.addView(action(dark ? "☀ الوضع الفاتح" : "🌙 الوضع الداكن", () -> {
+                      getPreferences(MODE_PRIVATE).edit().putBoolean("dark", !dark).apply();
                       recreate();
-                  }).show();
+                  }), -1, dp(52));
+                  swatches(box, "اللون الرئيسي", "accent", new String[]{"1565C0", "00897B", "6A1B9A", "C62828", "EF6C00",
+                          "2E7D32", "AD1457", "00838F", "5D4037", "455A64"});
+                  swatches(box, "لون الأزرار", dark ? "keyDark" : "keyLight", dark
+                          ? new String[]{"2C2F38", "000000", "37474F", "1A237E", "3E2723", "1B3A2B", "4A148C", "5C1A1A", "004D40", "424242"}
+                          : new String[]{"FFFFFF", "E3F2FD", "E8F5E9", "FFF3E0", "F3E5F5", "FFEBEE", "E0F7FA", "FFFDE7", "ECEFF1", "D7CCC8"});
+                  swatches(box, "لون الخلفية", dark ? "bgDark" : "bgLight", dark
+                          ? new String[]{"101114", "000000", "0D1B2A", "1B1020", "0F1A14"}
+                          : new String[]{"F2F2F5", "FFFFFF", "E8EEF7", "F7F1E8", "EAF4EC"});
+                  choices(box, "شكل الأزرار", "radius", "30", new String[]{"دائري", "ناعم", "مربع"}, new String[]{"30", "14", "4"});
+                  choices(box, "حجم الأزرار", "size", "46", new String[]{"صغير", "وسط", "كبير"}, new String[]{"40", "46", "54"});
+              }
+
+              // ---------- files ----------
+              private File folder() {
+                  File f = new File(getFilesDir(), "files");
+                  f.mkdirs();
+                  return f;
+              }
+
+              private void files(LinearLayout box) {
+                  box.addView(action("➕ إضافة ملف (xml / m3u / cfg)", () -> {
+                      android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);
+                      i.addCategory(android.content.Intent.CATEGORY_OPENABLE);
+                      i.setType("*/*");
+                      startActivityForResult(i, 2);
+                  }), -1, dp(52));
+                  File[] list = folder().listFiles();
+                  if (list == null || list.length == 0) label(box, "ماكو ملفات بعد");
+                  else for (File f : list)
+                      box.addView(action(f.getName(), () -> fileMenu(f)), -1, dp(52));
+              }
+
+              private void fileMenu(File f) {
+                  new AlertDialog.Builder(this).setTitle(f.getName())
+                      .setItems(new String[]{"فتح", "حذف"}, (d, i) -> {
+                          if (i == 1) {
+                              f.delete();
+                              show(2);
+                          } else open(f);
+                      }).show();
+              }
+
+              private void open(File f) {
+                  List<String> names = new ArrayList<>(), urls = new ArrayList<>();
+                  StringBuilder text = new StringBuilder();
+                  try (BufferedReader in = new BufferedReader(new InputStreamReader(new FileInputStream(f), "UTF-8"))) {
+                      String line, name = null;
+                      while ((line = in.readLine()) != null) {
+                          if (text.length() < 20000) text.append(line).append('\n');
+                          line = line.trim();
+                          if (line.startsWith("#EXTINF")) name = line.substring(line.lastIndexOf(',') + 1);
+                          else if (!line.startsWith("#") && line.contains("://")) {
+                              names.add(name != null ? name : line);
+                              urls.add(line);
+                              name = null;
+                          }
+                      }
+                  } catch (IOException e) {
+                      toast("ما كدرت أقرأ الملف");
+                      return;
+                  }
+                  AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle(f.getName());
+                  if (f.getName().toLowerCase(Locale.US).endsWith(".m3u") && !urls.isEmpty())
+                      d.setItems(names.toArray(new String[0]), (x, i) -> {
+                          android.content.Intent play = new android.content.Intent(android.content.Intent.ACTION_VIEW);
+                          play.setDataAndType(android.net.Uri.parse(urls.get(i)), "video/*");
+                          try {
+                              startActivity(play);
+                          } catch (android.content.ActivityNotFoundException e) {
+                              toast("نزّل مشغل فيديو مثل VLC");
+                          }
+                      });
+                  else d.setMessage(text.toString());
+                  d.show();
+              }
+
+              private void toast(String m) {
+                  Toast.makeText(this, m, Toast.LENGTH_LONG).show();
+              }
+
+              @Override
+              protected void onActivityResult(int code, int result, android.content.Intent data) {
+                  if (code != 2 || result != RESULT_OK || data == null) return;
+                  android.net.Uri uri = data.getData();
+                  String name = null;
+                  try (android.database.Cursor c = getContentResolver().query(uri, null, null, null, null)) {
+                      if (c != null && c.moveToFirst())
+                          name = c.getString(c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME));
+                  }
+                  if (name == null || !name.toLowerCase(Locale.US).matches(".*\\.(xml|m3u|cfg)")) {
+                      toast("اختار ملف xml أو m3u أو cfg");
+                      return;
+                  }
+                  File target = new File(folder(), new File(name).getName());
+                  try (InputStream in = getContentResolver().openInputStream(uri);
+                       OutputStream out = new FileOutputStream(target)) {
+                      byte[] buf = new byte[8192];
+                      int n;
+                      while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                  } catch (IOException e) {
+                      toast("ما كدرت أضيف الملف");
+                  }
+                  if (tab == 2) show(2);
               }
 
               // ---------- remote ----------
@@ -217,20 +349,11 @@ jobs:
                   for (View v : views) {
                       LinearLayout cell = new LinearLayout(this);
                       cell.setGravity(Gravity.CENTER);
-                      int h = v instanceof Button ? dp(58) : -2;
-                      cell.addView(v, dp(v instanceof Button ? 76 : 70), h);
+                      int h = v instanceof Button ? dp(Integer.parseInt(pref("size", "46"))) : -2;
+                      cell.addView(v, dp(64), h);
                       r.addView(cell, new LinearLayout.LayoutParams(0, -2, 1));
                   }
                   box.addView(r);
-              }
-
-              private LinearLayout pill(String name, String up, String down) {
-                  LinearLayout c = column();
-                  c.addView(key("+", up, null), -1, dp(58));
-                  TextView t = label(c, name);
-                  t.setTextColor(Color.parseColor("#" + accent()));
-                  c.addView(key("−", down, null), -1, dp(58));
-                  return c;
               }
 
               private void remote(LinearLayout box) {
@@ -240,37 +363,35 @@ jobs:
                   keys(numbers, "7:19,8:20,9:21");
                   numbers.setVisibility(View.GONE);
                   LinearLayout more = column();
-                  keys(more, "AUDIO:54,ترجمة:31,بحث:39");
-                  keys(more, "BISS:38,دقة:24,أبعاد:25");
+                  keys(more, "ترجمة:31,BISS:38,دقة:24,أبعاد:25");
                   more.setVisibility(View.GONE);
 
-                  spaced(box, new View(this), new View(this), key("⏻", "42", "B71C1C"));
-                  spaced(box, key("TV/R", "22", null), key("FAV", "33", null), action("⚙", () -> flip(more)));
-                  spaced(box, key("SAT", "30", null), new View(this), action("123", () -> flip(numbers)));
-                  box.addView(numbers);
+                  spaced(box, key("⏻", "42", "B71C1C"));
+                  spaced(box, key("🔇", "23", null), key("INFO", "57", null), key("TV/R", "22", null), key("⏺", "43", null));
+                  spaced(box, key("SAT", "30", null), action("⚙", () -> flip(more)), key("EPG", "32", null), key("FAV", "33", null));
                   box.addView(more);
 
                   FrameLayout pad = new FrameLayout(this);
                   pad.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
                   GradientDrawable ring = new GradientDrawable();
                   ring.setShape(GradientDrawable.OVAL);
-                  ring.setColor(Color.parseColor(dark ? "#2C2F38" : "#FFFFFF"));
+                  ring.setColor(Color.parseColor("#" + keyColor()));
                   ring.setStroke(dp(2), Color.parseColor("#" + accent()));
                   pad.setBackground(ring);
                   String[][] dirs = {{"▲", "1"}, {"▼", "2"}, {"◀", "3"}, {"▶", "4"}};
                   int[] at = {Gravity.TOP | Gravity.CENTER_HORIZONTAL, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL,
                               Gravity.LEFT | Gravity.CENTER_VERTICAL, Gravity.RIGHT | Gravity.CENTER_VERTICAL};
                   for (int i = 0; i < 4; i++)
-                      pad.addView(key(dirs[i][0], dirs[i][1], null), new FrameLayout.LayoutParams(dp(62), dp(62), at[i]));
-                  pad.addView(key("OK", "5", accent()), new FrameLayout.LayoutParams(dp(90), dp(90), Gravity.CENTER));
-                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(220), dp(220));
+                      pad.addView(key(dirs[i][0], dirs[i][1], null), new FrameLayout.LayoutParams(dp(56), dp(56), at[i]));
+                  pad.addView(key("OK", "5", accent()), new FrameLayout.LayoutParams(dp(78), dp(78), Gravity.CENTER));
+                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(196), dp(196));
                   lp.gravity = Gravity.CENTER_HORIZONTAL;
                   lp.setMargins(0, dp(10), 0, dp(10));
                   box.addView(pad, lp);
 
-                  spaced(box, key("↩", "7", null), new View(this), key("⌂", "6", null));
-                  spaced(box, pill("VOL", "35", "36"), key("🔇", "23", null), pill("CH", "1", "2"));
-                  spaced(box, key("⏺", "43", null), key("INFO", "57", null), key("EPG", "32", null));
+                  spaced(box, key("↩", "7", null), key("AUDIO", "54", null), key("MENU", "6", null));
+                  spaced(box, action("123", () -> flip(numbers)), key("بحث", "39", null), new View(this));
+                  box.addView(numbers);
                   keys(box, "●:8:C62828,●:9:2E7D32,●:10:F9A825,●:11:1565C0");
               }
 
@@ -300,7 +421,7 @@ jobs:
               private void row(LinearLayout parent, View... views) {
                   LinearLayout r = new LinearLayout(this);
                   r.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-                  for (View v : views) r.addView(v, new LinearLayout.LayoutParams(0, dp(56), 1));
+                  for (View v : views) r.addView(v, new LinearLayout.LayoutParams(0, dp(46), 1));
                   parent.addView(r);
               }
 
@@ -323,10 +444,12 @@ jobs:
                   Button b = new Button(this);
                   b.setText(text);
                   b.setAllCaps(false);
-                  b.setTextSize(text.equals("●") ? 24 : 17);
-                  b.setTextColor(color != null || dark ? Color.WHITE : Color.BLACK);
+                  b.setTextSize(text.equals("●") ? 18 : 15);
+                  String fill = color != null ? color : keyColor();
+                  b.setTextColor(color != null || Color.luminance(Color.parseColor("#" + fill)) < 0.4f ? Color.WHITE : Color.BLACK);
+                  b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
                   GradientDrawable shape = new GradientDrawable();
-                  shape.setColor(Color.parseColor("#" + (color != null ? color : dark ? "2C2F38" : "FFFFFF")));
+                  shape.setColor(Color.parseColor("#" + fill));
                   shape.setCornerRadius(dp(Integer.parseInt(pref("radius", "30"))));
                   b.setBackground(new InsetDrawable(new RippleDrawable(
                       ColorStateList.valueOf(0x55888888), shape, null), dp(3)));
@@ -449,7 +572,7 @@ jobs:
                   sat.setSelection(satIndex);
                   info = label(box, "");
                   dial = new Dial();
-                  box.addView(dial, new LinearLayout.LayoutParams(-1, dp(300)));
+                  box.addView(dial, new LinearLayout.LayoutParams(-1, dp(330)));
                   box.addView(action("📍 تحديد موقعي", this::locate), -1, dp(56));
                   sat.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
                       public void onNothingSelected(AdapterView<?> p) { }
@@ -564,26 +687,61 @@ jobs:
 
                   @Override
                   protected void onDraw(Canvas c) {
-                      float x = getWidth() / 2f, y = getHeight() / 2f, r = Math.min(x, y) - dp(20);
-                      boolean aligned = Math.abs((target - heading + 540) % 360 - 180) < 3;
+                      float x = getWidth() / 2f, y = getHeight() / 2f, r = Math.min(x, y) - dp(30);
+                      float diff = (target - heading + 540) % 360 - 180;
+                      boolean aligned = located && Math.abs(diff) < 3;
+                      int fg = dark ? Color.WHITE : Color.BLACK;
+                      p.setTextAlign(Paint.Align.CENTER);
                       p.setStyle(Paint.Style.STROKE);
-                      p.setStrokeWidth(dp(4));
+                      p.setStrokeWidth(dp(3));
                       p.setColor(aligned ? Color.GREEN : Color.GRAY);
                       c.drawCircle(x, y, r, p);
-                      p.setColor(dark ? Color.WHITE : Color.BLACK);
-                      c.drawLine(x, y - r - dp(14), x, y - r + dp(14), p);
-                      p.setStyle(Paint.Style.FILL);
-                      p.setTextSize(dp(18));
-                      p.setTextAlign(Paint.Align.CENTER);
+
                       c.save();
                       c.rotate(-heading, x, y);
-                      c.drawText("N", x, y - r + dp(34), p);
-                      c.rotate(target, x, y);
-                      p.setColor(0xFFFF9800);
-                      p.setStrokeWidth(dp(6));
-                      c.drawLine(x, y, x, y - r + dp(40), p);
-                      c.drawCircle(x, y - r, dp(12), p);
+                      for (int a = 0; a < 360; a += 5) {
+                          boolean major = a % 30 == 0;
+                          c.save();
+                          c.rotate(a, x, y);
+                          p.setStyle(Paint.Style.STROKE);
+                          p.setStrokeWidth(dp(major ? 2 : 1));
+                          p.setColor(major ? fg : Color.GRAY);
+                          c.drawLine(x, y - r, x, y - r + dp(major ? 12 : 6), p);
+                          if (major) {
+                              p.setStyle(Paint.Style.FILL);
+                              p.setTextSize(dp(a % 90 == 0 ? 17 : 12));
+                              p.setColor(a == 0 ? Color.RED : fg);
+                              String t = a == 0 ? "N" : a == 90 ? "E" : a == 180 ? "S" : a == 270 ? "W" : String.valueOf(a);
+                              c.drawText(t, x, y - r + dp(30), p);
+                          }
+                          c.restore();
+                      }
+                      if (located) {
+                          c.rotate(target, x, y);
+                          p.setStyle(Paint.Style.FILL);
+                          p.setColor(0xFFFF9800);
+                          p.setStrokeWidth(dp(4));
+                          c.drawLine(x, y - dp(46), x, y - r + dp(38), p);
+                          c.drawCircle(x, y - r, dp(9), p);
+                      }
                       c.restore();
+
+                      p.setStyle(Paint.Style.FILL);
+                      p.setColor(fg);
+                      p.setStrokeWidth(dp(4));
+                      c.drawLine(x, y - r - dp(24), x, y - r - dp(8), p);
+                      p.setTextSize(dp(34));
+                      p.setColor(aligned ? Color.GREEN : fg);
+                      c.drawText(Math.round(heading) % 360 + "°", x, y + dp(6), p);
+                      if (located) {
+                          p.setTextSize(dp(15));
+                          p.setColor(0xFFFF9800);
+                          c.drawText("القمر " + Math.round(target) + "°", x, y + dp(30), p);
+                          p.setColor(aligned ? Color.GREEN : fg);
+                          String turn = aligned ? "✓ مضبوط"
+                                  : (diff > 0 ? "دوّر يمين " : "دوّر يسار ") + Math.round(Math.abs(diff)) + "°";
+                          c.drawText(turn, x, y + dp(50), p);
+                      }
                   }
               }
 
