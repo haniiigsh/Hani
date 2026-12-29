@@ -30,7 +30,7 @@ jobs:
                   applicationId 'com.my.satremote'
                   minSdk 23
                   targetSdk 35
-                  versionCode 9
+                  versionCode 10
                   versionName '0.9'
               }
           }
@@ -879,10 +879,12 @@ jobs:
           import android.view.*;
           import android.widget.*;
           import androidx.media3.common.*;
-          import androidx.media3.common.audio.*;
+          import androidx.media3.common.audio.AudioProcessor;
+          import androidx.media3.common.audio.BaseAudioProcessor;
           import androidx.media3.datasource.*;
           import androidx.media3.exoplayer.*;
-          import androidx.media3.exoplayer.audio.*;
+          import androidx.media3.exoplayer.audio.AudioSink;
+          import androidx.media3.exoplayer.audio.DefaultAudioSink;
           import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
           import java.io.*;
           import java.net.*;
