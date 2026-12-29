@@ -29,8 +29,8 @@ jobs:
                   applicationId 'com.my.satremote'
                   minSdk 23
                   targetSdk 35
-                  versionCode 3
-                  versionName '0.3'
+                  versionCode 4
+                  versionName '0.4'
               }
           }
           EOF
@@ -63,139 +63,169 @@ jobs:
           cat > app/src/main/java/com/my/satremote/MainActivity.java <<'EOF'
           package com.my.satremote;
 
-          import android.app.Activity;
+          import android.app.*;
           import android.content.res.ColorStateList;
-          import android.graphics.Color;
+          import android.graphics.*;
           import android.graphics.drawable.*;
+          import android.hardware.*;
           import android.os.Bundle;
           import android.view.*;
           import android.widget.*;
           import java.io.*;
           import java.net.*;
-          import java.util.Locale;
+          import java.util.*;
           import java.util.concurrent.*;
 
-          public class MainActivity extends Activity {
+          public class MainActivity extends Activity implements SensorEventListener {
               private final ScheduledExecutorService io = Executors.newSingleThreadScheduledExecutor();
               private Socket socket;
               private volatile String host = "";
-              private TextView status;
+              private volatile boolean scanning;
+              private boolean dark;
+              private TextView status, info;
+              private Dial dial;
+              private float heading, declination, target;
+              private static final String PING = "{\"request\":\"26\"}";
 
               @Override
               protected void onCreate(Bundle state) {
+                  dark = getPreferences(MODE_PRIVATE).getBoolean("dark", true);
+                  setTheme(dark ? android.R.style.Theme_DeviceDefault_NoActionBar
+                                : android.R.style.Theme_DeviceDefault_Light_NoActionBar);
                   super.onCreate(state);
-                  LinearLayout box = new LinearLayout(this);
-                  box.setOrientation(LinearLayout.VERTICAL);
-                  box.setPadding(dp(12), dp(12), dp(12), dp(24));
-
                   host = getPreferences(MODE_PRIVATE).getString("ip", "");
-                  EditText ip = new EditText(this);
-                  ip.setHint("IP الرسيفر");
-                  ip.setText(host);
-                  ip.setGravity(Gravity.CENTER);
-                  box.addView(ip);
 
-                  Button link = button("اتصال:0:1565C0");
-                  link.setOnClickListener(v -> {
-                      host = ip.getText().toString().trim();
-                      getPreferences(MODE_PRIVATE).edit().putString("ip", host).apply();
-                      status.setText("جاري الاتصال...");
-                      io.execute(this::close);
-                      press("{\"request\":\"26\"}", "متصل ✓");
-                  });
-                  box.addView(link);
+                  LinearLayout box = column();
+                  box.setPadding(dp(12), dp(12), dp(12), dp(24));
+                  row(box, action("🔍 بحث", this::scan),
+                           action("🧭 البوصلة", this::compass),
+                           action(dark ? "☀ فاتح" : "🌙 داكن", () -> {
+                               getPreferences(MODE_PRIVATE).edit().putBoolean("dark", !dark).apply();
+                               recreate();
+                           }));
+                  status = label(box, host.isEmpty() ? "" : host);
 
-                  status = new TextView(this);
-                  status.setGravity(Gravity.CENTER);
-                  status.setPadding(0, dp(6), 0, dp(6));
-                  box.addView(status);
+                  keys(box, "⏻:42:B71C1C,SAT:30,كتم:23");
+                  keys(box, "1:13,2:14,3:15");
+                  keys(box, "4:16,5:17,6:18");
+                  keys(box, "7:19,8:20,9:21");
+                  keys(box, "القائمة:6,▲:1,خروج:7");
+                  keys(box, "◀:3,OK:5:1565C0,▶:4");
+                  keys(box, "INFO:57,▼:2,FAV:33");
+                  keys(box, "صوت -:36,EPG:32,صوت +:35");
+                  keys(box, "●:8:C62828,●:9:2E7D32,●:10:F9A825,●:11:1565C0");
 
-                  String[] rows = {
-                      "⏻:42:B71C1C,كتم:23,⏺ تسجيل:43",
-                      "صوت +:35,▲:1:3949AB,SAT:30",
-                      "◀:3:3949AB,OK:5:1565C0,▶:4:3949AB",
-                      "صوت -:36,▼:2:3949AB,FAV:33",
-                      "القائمة:6,INFO:57,خروج:7",
-                      "1:13,2:14,3:15",
-                      "4:16,5:17,6:18",
-                      "7:19,8:20,9:21",
-                      "●:8:C62828,●:9:2E7D32,●:10:F9A825,●:11:1565C0",
-                      "EPG:32,AUDIO:54,ترجمة:31",
-                      "راديو:22,بحث:39,BISS:38",
-                      "دقة:24,أبعاد:25"
-                  };
-                  for (String line : rows) {
-                      LinearLayout row = new LinearLayout(this);
-                      row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-                      for (String item : line.split(",")) {
-                          row.addView(button(item), new LinearLayout.LayoutParams(0, dp(60), 1));
-                      }
-                      box.addView(row);
-                  }
+                  LinearLayout more = column();
+                  keys(more, "⏺ تسجيل:43,AUDIO:54,ترجمة:31");
+                  keys(more, "راديو:22,بحث:39,BISS:38");
+                  keys(more, "دقة:24,أبعاد:25");
+                  more.setVisibility(View.GONE);
+                  row(box, action("المزيد", () -> more.setVisibility(
+                          more.getVisibility() == View.GONE ? View.VISIBLE : View.GONE)));
+                  box.addView(more);
 
                   ScrollView scroll = new ScrollView(this);
-                  scroll.setBackgroundColor(Color.parseColor("#121318"));
+                  scroll.setBackgroundColor(Color.parseColor(dark ? "#121318" : "#F2F2F5"));
                   scroll.setFitsSystemWindows(true);
                   scroll.addView(box);
                   setContentView(scroll);
 
-                  if (!host.isEmpty()) press("{\"request\":\"26\"}", "متصل ✓");
+                  if (host.isEmpty()) scan();
+                  else io.execute(() -> {
+                      if (!send(PING)) runOnUiThread(this::scan);
+                  });
 
                   io.scheduleWithFixedDelay(() -> {
                       try {
-                          if (socket != null) write("{\"request\":\"26\"}");
+                          if (socket != null) write(PING);
                       } catch (Exception e) {
                           close();
                       }
                   }, 10, 10, TimeUnit.SECONDS);
               }
 
-              private int dp(int value) {
-                                    return Math.round(value * getResources().getDisplayMetrics().density);
+              private int dp(int v) {
+                  return Math.round(v * getResources().getDisplayMetrics().density);
               }
 
-              private Button button(String spec) {
-                  String[] p = spec.split(":");
+              private LinearLayout column() {
+                  LinearLayout c = new LinearLayout(this);
+                  c.setOrientation(LinearLayout.VERTICAL);
+                  return c;
+              }
+
+              private TextView label(LinearLayout parent, String text) {
+                  TextView t = new TextView(this);
+                  t.setText(text);
+                  t.setGravity(Gravity.CENTER);
+                  t.setPadding(0, dp(6), 0, dp(6));
+                  parent.addView(t);
+                  return t;
+              }
+
+              private void row(LinearLayout parent, View... views) {
+                  LinearLayout r = new LinearLayout(this);
+                  r.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+                  for (View v : views) r.addView(v, new LinearLayout.LayoutParams(0, dp(56), 1));
+                  parent.addView(r);
+              }
+
+              private void keys(LinearLayout parent, String line) {
+                  String[] items = line.split(",");
+                  View[] views = new View[items.length];
+                  for (int i = 0; i < items.length; i++) {
+                      String[] p = items[i].split(":");
+                      views[i] = button(p[0], p.length > 2 ? p[2] : null,
+                          () -> io.execute(() -> send("{\"request\":\"1040\",\"array\":[{\"KeyValue\":\"" + p[1] + "\"}]}")));
+                  }
+                  row(parent, views);
+              }
+
+              private Button action(String text, Runnable run) {
+                  return button(text, null, run);
+              }
+
+              private Button button(String text, String color, Runnable run) {
                   Button b = new Button(this);
-                  b.setText(p[0]);
+                  b.setText(text);
                   b.setAllCaps(false);
-                  b.setTextSize(p[0].equals("●") ? 24 : 18);
-                  b.setTextColor(Color.WHITE);
+                  b.setTextSize(text.equals("●") ? 24 : 17);
+                  b.setTextColor(color != null || dark ? Color.WHITE : Color.BLACK);
                   GradientDrawable shape = new GradientDrawable();
-                  shape.setColor(Color.parseColor("#" + (p.length > 2 ? p[2] : "2C2F38")));
-                  shape.setCornerRadius(dp(18));
+                  shape.setColor(Color.parseColor("#" + (color != null ? color : dark ? "2C2F38" : "FFFFFF")));
+                  shape.setCornerRadius(dp(10));
                   b.setBackground(new InsetDrawable(new RippleDrawable(
-                      ColorStateList.valueOf(0x55FFFFFF), shape, null), dp(4)));
+                      ColorStateList.valueOf(0x55888888), shape, null), dp(3)));
                   b.setStateListAnimator(null);
                   b.setOnClickListener(v -> {
                       v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                      press("{\"request\":\"1040\",\"array\":[{\"KeyValue\":\"" + p[1] + "\"}]}", "متصل ✓");
+                      run.run();
                   });
                   return b;
               }
 
-              private void press(String body, String ok) {
-                  io.execute(() -> {
-                      String message;
+              // ---------- network (io thread) ----------
+              private boolean send(String body) {
+                  boolean ok = true;
+                  try {
                       try {
-                          try {
-                              write(body);
-                          } catch (IOException e) {
-                              close();
-                              write(body);
-                          }
-                          message = ok;
-                      } catch (Exception e) {
+                          write(body);
+                      } catch (IOException e) {
                           close();
-                          message = "ماكو اتصال، تأكد من الـIP";
+                          write(body);
                       }
-                      final String shown = message;
-                      runOnUiThread(() -> status.setText(shown));
-                  });
+                  } catch (Exception e) {
+                      close();
+                      ok = false;
+                  }
+                  String msg = ok ? "متصل ✓ " + host : "ماكو اتصال، اضغط بحث";
+                  runOnUiThread(() -> status.setText(msg));
+                  return ok;
               }
 
               private void write(String body) throws IOException {
                   if (socket == null) {
+                      if (host.isEmpty()) throw new IOException("no host");
                       Socket s = new Socket();
                       s.connect(new InetSocketAddress(host, 20000), 3000);
                       socket = s;
@@ -203,8 +233,7 @@ jobs:
                   }
                   InputStream in = socket.getInputStream();
                   byte[] junk = new byte[4096];
-                  while (in.available() > 0 && in.read(junk) > 0) {
-                  }
+                  while (in.available() > 0 && in.read(junk) > 0) { }
                   frame(body);
               }
 
@@ -219,9 +248,154 @@ jobs:
               private void close() {
                   try {
                       if (socket != null) socket.close();
-                  } catch (IOException ignored) {
-                  }
+                  } catch (IOException ignored) { }
                   socket = null;
+              }
+
+              // ---------- auto discovery ----------
+              private void scan() {
+                  if (scanning) return;
+                  scanning = true;
+                  status.setText("جاري البحث عن الرسيفر...");
+                  new Thread(() -> {
+                      List<String> found = new CopyOnWriteArrayList<>();
+                      ExecutorService pool = Executors.newFixedThreadPool(40);
+                      try {
+                          for (NetworkInterface n : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                              if (!n.isUp() || n.isLoopback() || !(n.getName().startsWith("wlan")
+                                      || n.getName().startsWith("ap") || n.getName().startsWith("eth"))) continue;
+                              for (InetAddress a : Collections.list(n.getInetAddresses())) {
+                                  if (!(a instanceof Inet4Address)) continue;
+                                  String me = a.getHostAddress();
+                                  String base = me.substring(0, me.lastIndexOf('.') + 1);
+                                  for (int i = 1; i < 255; i++) {
+                                      String ip = base + i;
+                                      if (ip.equals(me)) continue;
+                                      pool.execute(() -> {
+                                          try (Socket s = new Socket()) {
+                                              s.connect(new InetSocketAddress(ip, 20000), 700);
+                                              found.add(ip);
+                                          } catch (IOException ignored) { }
+                                      });
+                                  }
+                              }
+                          }
+                          pool.shutdown();
+                          pool.awaitTermination(30, TimeUnit.SECONDS);
+                      } catch (Exception ignored) { }
+                      pool.shutdownNow();
+                      runOnUiThread(() -> {
+                          scanning = false;
+                          if (isFinishing() || isDestroyed()) return;
+                          if (found.isEmpty()) status.setText("ما لگيت رسيفر، تأكد من نفس الواي فاي");
+                          else if (found.size() == 1) use(found.get(0));
+                          else {
+                              String[] list = found.toArray(new String[0]);
+                              new AlertDialog.Builder(this).setTitle("اختار الرسيفر")
+                                  .setItems(list, (d, i) -> use(list[i])).show();
+                          }
+                      });
+                  }).start();
+              }
+
+              private void use(String ip) {
+                  getPreferences(MODE_PRIVATE).edit().putString("ip", ip).apply();
+                  io.execute(() -> {
+                      close();
+                      host = ip;
+                      send(PING);
+                  });
+              }
+
+              // ---------- compass ----------
+              private void compass() {
+                  String[] cities = {"بغداد", "البصرة", "الموصل", "أربيل", "النجف", "كركوك", "الرمادي", "الناصرية"};
+                  double[][] pos = {{33.31, 44.37}, {30.51, 47.78}, {36.34, 43.13}, {36.19, 44.01},
+                                    {32.00, 44.33}, {35.47, 44.39}, {33.42, 43.30}, {31.04, 46.26}};
+                  String[] sats = {"نايل سات 7W", "هوت بيرد 13E", "أسترا 19.2E", "سهيل 25.5E",
+                                   "بدر 26E", "تركسات 42E", "ياه سات 52.5E"};
+                  double[] lons = {-7, 13, 19.2, 25.5, 26, 42, 52.5};
+
+                  LinearLayout box = column();
+                  Spinner city = spinner(box, cities), sat = spinner(box, sats);
+                  info = label(box, "");
+                  dial = new Dial();
+                  box.addView(dial, new LinearLayout.LayoutParams(-1, dp(280)));
+
+                  AdapterView.OnItemSelectedListener calc = new AdapterView.OnItemSelectedListener() {
+                      public void onNothingSelected(AdapterView<?> p) { }
+                      public void onItemSelected(AdapterView<?> p, View v, int i, long id) {
+                          double[] at = pos[city.getSelectedItemPosition()];
+                          double lat = Math.toRadians(at[0]);
+                          double d = Math.toRadians(lons[sat.getSelectedItemPosition()] - at[1]);
+                          double az = 180 - Math.toDegrees(Math.atan2(Math.tan(d), Math.sin(lat)));
+                          double c = Math.cos(d) * Math.cos(lat);
+                          double el = Math.toDegrees(Math.atan((c - 0.1512) / Math.sqrt(1 - c * c)));
+                          target = (float) az;
+                          declination = new GeomagneticField((float) at[0], (float) at[1], 0,
+                                  System.currentTimeMillis()).getDeclination();
+                          info.setText(String.format(Locale.US, "الاتجاه: %.0f°   ارتفاع الصحن: %.0f°", az, el));
+                          dial.invalidate();
+                      }
+                  };
+                  city.setOnItemSelectedListener(calc);
+                  sat.setOnItemSelectedListener(calc);
+
+                  SensorManager sm = (SensorManager) getSystemService(SENSOR_SERVICE);
+                  Sensor s = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
+                  if (s == null) label(box, "موبايلك ما بيه حساس بوصلة");
+                  else sm.registerListener(this, s, SensorManager.SENSOR_DELAY_UI);
+                  new AlertDialog.Builder(this).setView(box).setPositiveButton("إغلاق", null)
+                      .setOnDismissListener(x -> sm.unregisterListener(this)).show();
+              }
+
+              private Spinner spinner(LinearLayout parent, String[] items) {
+                  Spinner s = new Spinner(this);
+                  s.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, items));
+                  parent.addView(s);
+                  return s;
+              }
+
+              @Override
+              public void onSensorChanged(SensorEvent e) {
+                  float[] m = new float[9], o = new float[3];
+                  SensorManager.getRotationMatrixFromVector(m, e.values);
+                  SensorManager.getOrientation(m, o);
+                  heading = ((float) Math.toDegrees(o[0]) + declination + 360) % 360;
+                  dial.invalidate();
+              }
+
+              @Override
+              public void onAccuracyChanged(Sensor s, int a) { }
+
+              private class Dial extends View {
+                  private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+                  Dial() { super(MainActivity.this); }
+
+                  @Override
+                  protected void onDraw(Canvas c) {
+                      float x = getWidth() / 2f, y = getHeight() / 2f, r = Math.min(x, y) - dp(20);
+                      boolean aligned = Math.abs((target - heading + 540) % 360 - 180) < 3;
+                      p.setStyle(Paint.Style.STROKE);
+                      p.setStrokeWidth(dp(4));
+                      p.setColor(aligned ? Color.GREEN : Color.GRAY);
+                      c.drawCircle(x, y, r, p);
+                      p.setColor(dark ? Color.WHITE : Color.BLACK);
+                      c.drawLine(x, y - r - dp(14), x, y - r + dp(14), p);
+                      p.setStyle(Paint.Style.FILL);
+                      p.setTextSize(dp(18));
+                      p.setTextAlign(Paint.Align.CENTER);
+                      c.save();
+                      c.rotate(-heading, x, y);
+                      c.drawText("N", x, y - r + dp(34), p);
+                      c.rotate(target, x, y);
+                      p.setColor(0xFFFF9800);
+                      p.setStrokeWidth(dp(6));
+                      c.drawLine(x, y, x, y - r + dp(40), p);
+                      c.drawCircle(x, y - r, dp(12), p);
+                      c.restore();
+                  }
               }
 
               @Override
