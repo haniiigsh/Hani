@@ -1861,8 +1861,8 @@ jobs:
                           throws AudioProcessor.UnhandledAudioFormatException {
                       if (in.encoding != C.ENCODING_PCM_16BIT) throw new AudioProcessor.UnhandledAudioFormatException(in);
                       if (in.sampleRate != rate || in.channelCount != channels) {
-                          synchroniz
-          rate = in.sampleRate;
+                          synchronized (this) {
+                              rate = in.sampleRate;
                               channels = in.channelCount;
                               ring = new short[rate * channels * (MAX_DELAY + 1)];
                               written = 0;
