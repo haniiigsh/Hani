@@ -206,8 +206,8 @@ jobs:
                           if (text.size() > 0) return text.toString("UTF-8");
                       } catch (IOException ignored) {
                       }
-                  }
-                                                      return "وصل " + b.length + " بايت\n" + new java.math.BigInteger(1, b.length > 0 ? b : new byte[1]).toString(16);
+          }                   return "وصل " + b.length + " بايت\n" + new java.math.BigInteger(1, b.length > 0 ? b : new byte[1]).toString(16);
+              }
 
               private void close() {
                   try {
