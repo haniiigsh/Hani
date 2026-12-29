@@ -82,8 +82,31 @@ jobs:
                       getPreferences(MODE_PRIVATE).edit().putString("ip", host).apply();
                       run(() -> connect(host));
                   });
-                  add("فوق", v -> key("1"));
-                  add("تحت", v -> key("2"));
+                                    String[] rows = {
+                      "إطفاء:42,كتم:23,تسجيل:43",
+                      "صوت -:36,▲:1,صوت +:35",
+                      "◀:3,موافق:5,▶:4",
+                      "القائمة:6,▼:2,خروج:7",
+                      "1:13,2:14,3:15",
+                      "4:16,5:17,6:18",
+                      "7:19,8:20,9:21",
+                      "أحمر:8,أخضر:9,أصفر:10,أزرق:11",
+                      "SAT:30,EPG:32,FAV:33",
+                      "راديو:22,ترجمة:31,بحث:39",
+                      "دقة:24,أبعاد:25,BISS:38,نوم:41"
+                  };
+                  for (String line : rows) {
+                      LinearLayout row = new LinearLayout(this);
+                      row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+                      for (String item : line.split(",")) {
+                          String[] p = item.split(":");
+                          Button b = new Button(this);
+                          b.setText(p[0]);
+                          b.setOnClickListener(v -> key(p[1]));
+                          row.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
+                      }
+                      box.addView(row);
+                  }
 
                   EditText number = new EditText(this);
                   number.setHint("رقم زر للتجربة مثل 3");
