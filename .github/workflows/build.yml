@@ -30,7 +30,7 @@ jobs:
                   applicationId 'com.my.satremote'
                   minSdk 23
                   targetSdk 35
-                  versionCode 12
+                  versionCode 13
                   versionName '1.1'
               }
           }
@@ -1520,19 +1520,28 @@ jobs:
                   }
                   final Delay d = delay;
                   if (d == null || listening) return;
-                  if (d.frames() < LISTEN + 100) {
-                      state.setText("خلي الصوت يشتغل 30 ثانية وبعدين اضغط مزامنة");
-                      return;
-                  }
                   listening = true;
                   finger.setVisibility(View.GONE);
                   waves.setVisibility(View.VISIBLE);
-                  d.muted = true;
-                  state.setText("دا أسمع صوت التلفزيون 20 ثانية...");
+                  state.setText("جاري التحضير...");
                   pool.execute(() -> {
                       String message = "ما كدرت أسمع من المايك";
                       AudioRecord rec = null;
                       try {
+                          // wait until enough of the stream has been heard to compare with
+                          int waited = 0;
+                          while (listening && d.frames() < LISTEN + 100) {
+                              if (++waited > 60) {
+                                  message = "الصوتية ما دا تشتغل، تأكد منها وأعد المحاولة";
+                                  throw new IOException("no audio");
+                              }
+                              long left = (LISTEN + 100 - d.frames()) / 20 + 1;
+                              app.runOnUiThread(() -> state.setText("أجمع صوت من الصوتية... " + left));
+                              Thread.sleep(1000);
+                          }
+                          if (!listening) return;
+                          d.muted = true;
+                          app.runOnUiThread(() -> state.setText("دا أسمع صوت التلفزيون 20 ثانية..."));
                           int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
                           rec = new AudioRecord(MediaRecorder.AudioSource.MIC, RATE, AudioFormat.CHANNEL_IN_MONO,
                                   AudioFormat.ENCODING_PCM_16BIT, Math.max(min, RATE));
