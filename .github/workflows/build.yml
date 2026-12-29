@@ -93,7 +93,8 @@ jobs:
                       "أحمر:8,أخضر:9,أصفر:10,أزرق:11",
                       "SAT:30,EPG:32,FAV:33",
                       "راديو:22,ترجمة:31,بحث:39",
-                      "دقة:24,أبعاد:25,BISS:38,نوم:41"
+                                            "دقة:24,أبعاد:25,BISS:38",
+                      "AUDIO:54,INFO:57"
                   };
                   for (String line : rows) {
                       LinearLayout row = new LinearLayout(this);
@@ -206,8 +207,7 @@ jobs:
                       } catch (IOException ignored) {
                       }
                   }
-                                    return "وصل " + b.length + " بايت";
-              }
+                                                      return "وصل " + b.length + " بايت\n" + new java.math.BigInteger(1, b.length > 0 ? b : new byte[1]).toString(16);
 
               private void close() {
                   try {
