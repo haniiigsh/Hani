@@ -29,8 +29,8 @@ jobs:
                   applicationId 'com.my.satremote'
                   minSdk 23
                   targetSdk 35
-                  versionCode 7
-                  versionName '0.7'
+                  versionCode 8
+                  versionName '0.8'
               }
           }
           EOF
@@ -44,6 +44,91 @@ jobs:
               <path android:strokeColor="#FFFFFF" android:strokeWidth="5" android:pathData="M49,61 L68,42"/>
               <path android:strokeColor="#FFC107" android:strokeWidth="5" android:pathData="M66,28 A14,14 0 0,1 80,42"/>
               <path android:strokeColor="#FFC107" android:strokeWidth="5" android:pathData="M66,16 A26,26 0 0,1 92,42"/>
+          </vector>
+          EOF
+          cat > app/src/main/res/drawable/i_power.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+              <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M13,3h-2v10h2V3zM17.8,5.2l-1.4,1.4C18,7.9 19,9.9 19,12c0,3.9 -3.1,7 -7,7s-7,-3.1 -7,-7c0,-2.1 1,-4.1 2.6,-5.4L6.2,5.2C4.2,6.8 3,9.3 3,12c0,5 4,9 9,9s9,-4 9,-9c0,-2.7 -1.2,-5.2 -3.2,-6.8z"/>
+          </vector>
+          EOF
+          cat > app/src/main/res/drawable/i_mute.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+              <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M3,9v6h4l5,5V4L7,9H3zM15,8.4L16.4,7L19,9.6L21.6,7L23,8.4L20.4,11L23,13.6L21.6,15L19,12.4L16.4,15L15,13.6L17.6,11z"/>
+          </vector>
+          EOF
+          cat > app/src/main/res/drawable/i_rec.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+              <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M12,5a7,7 0 1,0 0.01,0z"/>
+          </vector>
+          EOF
+          cat > app/src/main/res/drawable/i_info.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+              <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M12,2C6.5,2 2,6.5 2,12s4.5,10 10,10 10,-4.5 10,-10S17.5,2 12,2zM13,17h-2v-6h2v6zM13,9h-2V7h2v2z"/>
+          </vector>
+          EOF
+          cat > app/src/main/res/drawable/i_tv.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+              <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M21,3H3C1.9,3 1,3.9 1,5v12c0,1.1 0.9,2 2,2h5v2h8v-2h5c1.1,0 2,-0.9 2,-2V5C23,3.9 22.1,3 21,3zM21,17H3V5h18v12z"/>
+          </vector>
+          EOF
+          cat > app/src/main/res/drawable/i_sat.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+              <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M4,10a7.3,7.3 0 0,0 10,10zM9,15l5,-5 1.4,1.4 -5,5zM14,3a7,7 0 0,1 7,7h-2a5,5 0 0,0 -5,-5zM14,7a3,3 0 0,1 3,3h-3z"/>
+          </vector>
+          EOF
+          cat > app/src/main/res/drawable/i_epg.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+              <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M3,4h18v3H3zM3,9h5v3H3zM10,9h11v3H10zM3,14h11v3H3zM16,14h5v3h-5z"/>
+          </vector>
+          EOF
+          cat > app/src/main/res/drawable/i_fav.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+              <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M12,17.3L18.2,21l-1.6,-7L22,9.2l-7.2,-0.6L12,2 9.2,8.6 2,9.2 7.5,14 5.8,21z"/>
+          </vector>
+          EOF
+          cat > app/src/main/res/drawable/i_menu.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+              <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M3,18h18v-2H3v2zM3,13h18v-2H3v2zM3,6v2h18V6H3z"/>
+          </vector>
+          EOF
+          cat > app/src/main/res/drawable/i_exit.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+              <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M10.1,15.6L11.5,17l5,-5 -5,-5 -1.4,1.4 2.6,2.6H3v2h9.7zM19,3H5c-1.1,0 -2,0.9 -2,2v4h2V5h14v14H5v-4H3v4c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2V5c0,-1.1 -0.9,-2 -2,-2z"/>
+          </vector>
+          EOF
+          cat > app/src/main/res/drawable/i_audio.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+              <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M12,3v10.6c-0.6,-0.4 -1.3,-0.6 -2,-0.6 -2.2,0 -4,1.8 -4,4s1.8,4 4,4 4,-1.8 4,-4V7h4V3h-6z"/>
+          </vector>
+          EOF
+          cat > app/src/main/res/drawable/i_search.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+              <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M15.5,14h-0.8l-0.3,-0.3C15.4,12.6 16,11.1 16,9.5 16,5.9 13.1,3 9.5,3S3,5.9 3,9.5 5.9,16 9.5,16c1.6,0 3.1,-0.6 4.2,-1.6l0.3,0.3v0.8l5,5 1.5,-1.5 -5,-5zM9.5,14C7,14 5,12 5,9.5S7,5 9.5,5 14,7 14,9.5 12,14 9.5,14z"/>
+          </vector>
+          EOF
+          cat > app/src/main/res/drawable/i_settings.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+              <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M3,5h10v2H3zM17,5h4v2h-4zM14,3h2v6h-2zM3,11h4v2H3zM11,11h10v2H11zM8,9h2v6H8zM3,17h8v2H3zM15,17h6v2h-6zM12,15h2v6h-2z"/>
+          </vector>
+          EOF
+          cat > app/src/main/res/drawable/i_num.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+              <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M4,4h4v4H4zM10,4h4v4h-4zM16,4h4v4h-4zM4,10h4v4H4zM10,10h4v4h-4zM16,10h4v4h-4zM4,16h4v4H4zM10,16h4v4h-4zM16,16h4v4h-4z"/>
+          </vector>
+          EOF
+          cat > app/src/main/res/drawable/i_remote.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+              <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M8,2h8c1.1,0 2,0.9 2,2v16c0,1.1 -0.9,2 -2,2H8c-1.1,0 -2,-0.9 -2,-2V4c0,-1.1 0.9,-2 2,-2zM12,5a2,2 0 1,0 0.01,0zM9,12h2v2H9zM13,12h2v2h-2zM9,16h2v2H9zM13,16h2v2h-2z"/>
+          </vector>
+          EOF
+          cat > app/src/main/res/drawable/i_compass.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+              <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M12,2a10,10 0 1,0 0.01,0zM12,4a8,8 0 1,1 -0.01,0zM16,8l-2.5,5.5L8,16l2.5,-5.5z"/>
+          </vector>
+          EOF
+          cat > app/src/main/res/drawable/i_folder.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+              <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M10,4H4C2.9,4 2,4.9 2,6v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V8c0,-1.1 -0.9,-2 -2,-2h-8z"/>
           </vector>
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -97,7 +182,7 @@ jobs:
               private SensorManager sm;
               private double lat, lon;
               private boolean located;
-              private int satIndex;
+              private int satIndex = 8;
               private final String[] accents = {"1565C0", "00897B", "6A1B9A", "C62828", "EF6C00"};
               private final android.location.LocationListener gps = new android.location.LocationListener() {
                   public void onLocationChanged(android.location.Location l) { setPlace(l); }
@@ -137,14 +222,16 @@ jobs:
                   root.addView(page, new LinearLayout.LayoutParams(-1, 0, 1));
 
                   LinearLayout bar = new LinearLayout(this);
-                  String[] names = {"🎮\nالريموت", "🧭\nالبوصلة", "📁\nالملفات", "⚙\nالإعدادات", "🔍\nالرسيفر"};
+                  String[] names = {"الريموت", "البوصلة", "الملفات", "الإعدادات", "الرسيفر"};
+                  int[] tabIcons = {R.drawable.i_remote, R.drawable.i_compass, R.drawable.i_folder, R.drawable.i_settings, R.drawable.i_search};
                   for (int i = 0; i < 5; i++) {
                       final int n = i;
                       Button b = button(names[i], null, () -> {
                           if (n == 4) scan(); else show(n);
                       });
                       b.setTextSize(10);
-                      b.setPadding(0, 0, 0, 0);
+                      b.setPadding(0, dp(6), 0, 0);
+                      icon(b, tabIcons[i]);
                       tabs.add(b);
                       bar.addView(b, new LinearLayout.LayoutParams(0, dp(52), 1));
                   }
@@ -180,8 +267,12 @@ jobs:
                   box.setPadding(dp(20), dp(8), dp(20), dp(16));
                   scroll.addView(box);
                   page.addView(scroll);
-                  for (int i = 0; i < tabs.size(); i++)
-                      tabs.get(i).setTextColor(i == n ? Color.parseColor("#" + accent()) : dark ? Color.WHITE : Color.BLACK);
+                  for (int i = 0; i < tabs.size(); i++) {
+                      Button t = tabs.get(i);
+                      t.setTextColor(i == n ? Color.parseColor("#" + accent())
+                              : Color.luminance(Color.parseColor("#" + keyColor())) < 0.4f ? Color.WHITE : Color.BLACK);
+                      t.getCompoundDrawables()[1].setTint(t.getCurrentTextColor());
+                  }
                   if (n == 0) remote(box);
                   else if (n == 1) compass(box);
                   else if (n == 2) files(box);
@@ -251,7 +342,7 @@ jobs:
               }
 
               private void files(LinearLayout box) {
-                  box.addView(action("➕ إضافة ملف (xml / m3u / cfg)", () -> {
+                  box.addView(action("➕ إضافة ملف (صوت / xml / m3u / cfg)", () -> {
                       android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);
                       i.addCategory(android.content.Intent.CATEGORY_OPENABLE);
                       i.setType("*/*");
@@ -273,7 +364,48 @@ jobs:
                       }).show();
               }
 
+              private android.media.MediaPlayer player;
+
+              private void stopAudio() {
+                  if (player != null) player.release();
+                  player = null;
+              }
+
+              private void play(File f) {
+                  stopAudio();
+                  try {
+                      player = new android.media.MediaPlayer();
+                      player.setDataSource(f.getAbsolutePath());
+                      player.prepare();
+                      player.start();
+                  } catch (Exception e) {
+                      stopAudio();
+                      toast("ما كدرت أشغل هذا الملف");
+                      return;
+                  }
+                  AlertDialog d = new AlertDialog.Builder(this).setTitle(f.getName())
+                      .setPositiveButton("إيقاف مؤقت", null)
+                      .setNegativeButton("إغلاق", null).create();
+                  d.setOnDismissListener(x -> stopAudio());
+                  d.show();
+                  Button pause = d.getButton(AlertDialog.BUTTON_POSITIVE);
+                  pause.setOnClickListener(v -> {
+                      if (player == null) return;
+                      if (player.isPlaying()) {
+                          player.pause();
+                          pause.setText("تشغيل");
+                      } else {
+                          player.start();
+                          pause.setText("إيقاف مؤقت");
+                      }
+                  });
+              }
+
               private void open(File f) {
+                  if (f.getName().toLowerCase(Locale.US).matches(".*\\.(mp3|m4a|aac|wav|ogg|flac|opus|amr)")) {
+                      play(f);
+                      return;
+                  }
                   List<String> names = new ArrayList<>(), urls = new ArrayList<>();
                   StringBuilder text = new StringBuilder();
                   try (BufferedReader in = new BufferedReader(new InputStreamReader(new FileInputStream(f), "UTF-8"))) {
@@ -320,8 +452,8 @@ jobs:
                       if (c != null && c.moveToFirst())
                           name = c.getString(c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME));
                   }
-                  if (name == null || !name.toLowerCase(Locale.US).matches(".*\\.(xml|m3u|cfg)")) {
-                      toast("اختار ملف xml أو m3u أو cfg");
+                  if (name == null || !name.toLowerCase(Locale.US).matches(".*\\.(xml|m3u|cfg|mp3|m4a|aac|wav|ogg|flac|opus|amr)")) {
+                      toast("اختار ملف صوتي أو xml أو m3u أو cfg");
                       return;
                   }
                   File target = new File(folder(), new File(name).getName());
@@ -342,6 +474,26 @@ jobs:
                       send("{\"request\":\"1040\",\"array\":[{\"KeyValue\":\"" + code + "\"}]}")));
               }
 
+              private Button key(String text, String code, String color, int res) {
+                  Button b = key(text, code, color);
+                  icon(b, res);
+                  return b;
+              }
+
+              private void icon(Button b, int res) {
+                  Drawable d = getDrawable(res).mutate();
+                  d.setTint(b.getCurrentTextColor());
+                  d.setBounds(0, 0, dp(20), dp(20));
+                  b.setCompoundDrawables(null, d, null, null);
+                  b.setCompoundDrawablePadding(0);
+                  b.setMinHeight(0);
+                  b.setMinimumHeight(0);
+                  b.setIncludeFontPadding(false);
+                  b.setGravity(Gravity.CENTER);
+                  b.setTextSize(11);
+                  b.setPadding(0, dp(b.length() == 0 ? 14 : 8), 0, 0);
+              }
+
               private void spaced(LinearLayout box, View... views) {
                   LinearLayout r = new LinearLayout(this);
                   r.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
@@ -349,7 +501,7 @@ jobs:
                   for (View v : views) {
                       LinearLayout cell = new LinearLayout(this);
                       cell.setGravity(Gravity.CENTER);
-                      int h = v instanceof Button ? dp(Integer.parseInt(pref("size", "46"))) : -2;
+                      int h = v instanceof Button ? dp(Integer.parseInt(pref("size", "46")) + 10) : -2;
                       cell.addView(v, dp(64), h);
                       r.addView(cell, new LinearLayout.LayoutParams(0, -2, 1));
                   }
@@ -366,10 +518,9 @@ jobs:
                   keys(more, "ترجمة:31,BISS:38,دقة:24,أبعاد:25");
                   more.setVisibility(View.GONE);
 
-                  spaced(box, key("⏻", "42", "B71C1C"));
-                  spaced(box, key("🔇", "23", null), key("INFO", "57", null), key("TV/R", "22", null), key("⏺", "43", null));
-                  spaced(box, key("SAT", "30", null), action("⚙", () -> flip(more)), key("EPG", "32", null), key("FAV", "33", null));
-                  box.addView(more);
+                  spaced(box, key("", "42", "B71C1C", R.drawable.i_power), new View(this), key("", "23", null, R.drawable.i_mute));
+                  spaced(box, key("TV/R", "22", null, R.drawable.i_tv), key("REC", "43", null, R.drawable.i_rec), key("INFO", "57", null, R.drawable.i_info));
+                  spaced(box, key("EPG", "32", null, R.drawable.i_epg), key("FAV", "33", null, R.drawable.i_fav), key("SAT", "30", null, R.drawable.i_sat));
 
                   FrameLayout pad = new FrameLayout(this);
                   pad.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
@@ -389,8 +540,13 @@ jobs:
                   lp.setMargins(0, dp(10), 0, dp(10));
                   box.addView(pad, lp);
 
-                  spaced(box, key("↩", "7", null), key("AUDIO", "54", null), key("MENU", "6", null));
-                  spaced(box, action("123", () -> flip(numbers)), key("بحث", "39", null), new View(this));
+                  spaced(box, key("MENU", "6", null, R.drawable.i_menu), key("AUDIO", "54", null, R.drawable.i_audio), key("EXIT", "7", null, R.drawable.i_exit));
+                  Button num = action("123", () -> flip(numbers));
+                  icon(num, R.drawable.i_num);
+                  Button gear = action("", () -> flip(more));
+                  icon(gear, R.drawable.i_settings);
+                  spaced(box, num, key("بحث", "39", null, R.drawable.i_search), gear);
+                  box.addView(more);
                   box.addView(numbers);
                   keys(box, "●:8:C62828,●:9:2E7D32,●:10:F9A825,●:11:1565C0");
               }
@@ -566,8 +722,7 @@ jobs:
 
               // ---------- compass ----------
               private void compass(LinearLayout box) {
-                  String[] sats = {"نايل سات 7W", "هوت بيرد 13E", "أسترا 19.2E", "سهيل 25.5E",
-                                   "بدر 26E", "تركسات 42E", "ياه سات 52.5E"};
+                  String[] sats = {"هسباسات 30W", "ألكوم سات 24.8W", "SES 4 22W", "انتلسات 37e 18W", "تلستار 12 15W", "إكسبرس AM8 14W", "يوتلسات 12.5W", "يوتلسات 8W 8W", "نايل سات 7W", "يوتلسات 5W 5W", "عاموس 4W", "ثور 0.8W", "بلغاريا سات 1.9E", "يوتلسات 3B 3E", "أسترا 4A 4.8E", "يوتلسات 7E 7E", "يوتلسات 9E 9E", "يوتلسات 10E 10E", "هوت بيرد 13E", "يوتلسات 16 16E", "أسترا 19.2E", "يوتلسات 21 21.5E", "أسترا 23.5E", "سهيل 25.5E", "بدر 26E", "أسترا 28.2E", "عربسات 30.5E", "يوتلسات 36 36E", "هيلاس سات 39E", "تركسات 42E", "أذري سبيس 2 45.1E", "أذري سبيس 1 46E", "تركمان عالم 52E", "ياه سات 52.5E", "إكسبرس AM6 53E", "إكسبرس AT1 56E", "انتلسات 39 62E", "انتلسات 17 66E", "انتلسات 20 68.5E", "ABS 2 75E"};
                   Spinner sat = spinner(box, sats);
                   sat.setSelection(satIndex);
                   info = label(box, "");
@@ -629,7 +784,7 @@ jobs:
                       info.setText("جاري تحديد موقعك...");
                       return;
                   }
-                  double[] lons = {-7, 13, 19.2, 25.5, 26, 42, 52.5};
+                  double[] lons = {-30, -24.8, -22, -18, -15, -14, -12.5, -8, -7, -5, -4, -0.8, 1.9, 3, 4.8, 7, 9, 10, 13, 16, 19.2, 21.5, 23.5, 25.5, 26, 28.2, 30.5, 36, 39, 42, 45.1, 46, 52, 52.5, 53, 56, 62, 66, 68.5, 75};
                   double la = Math.toRadians(lat);
                   double d = Math.toRadians(lons[satIndex] - lon);
                   double az = (180 - Math.toDegrees(Math.atan2(Math.tan(d), Math.sin(la))) + 360) % 360;
@@ -638,7 +793,8 @@ jobs:
                   target = (float) az;
                   declination = new GeomagneticField((float) lat, (float) lon, 0,
                           System.currentTimeMillis()).getDeclination();
-                  info.setText(String.format(Locale.US, "موقعك: %.4f , %.4f\nالاتجاه: %.0f°   ارتفاع الصحن: %.0f°", lat, lon, az, el));
+                  if (el < 0) info.setText("هذا القمر تحت الأفق من موقعك");
+                  else info.setText(String.format(Locale.US, "موقعك: %.4f , %.4f\nالاتجاه: %.0f°   ارتفاع الصحن: %.0f°", lat, lon, az, el));
                   dial.invalidate();
               }
 
@@ -747,6 +903,7 @@ jobs:
 
               @Override
               protected void onDestroy() {
+                  stopAudio();
                   io.shutdownNow();
                   close();
                   super.onDestroy();
