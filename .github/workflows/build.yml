@@ -20,6 +20,7 @@ jobs:
           dependencyResolutionManagement { repositories { google(); mavenCentral() } }
           include ':app'
           EOF
+          echo 'android.useAndroidX=true' > gradle.properties
           cat > app/build.gradle <<'EOF'
           plugins { id 'com.android.application' version '8.7.3' }
           android {
@@ -29,9 +30,13 @@ jobs:
                   applicationId 'com.my.satremote'
                   minSdk 23
                   targetSdk 35
-                  versionCode 8
-                  versionName '0.8'
+                  versionCode 9
+                  versionName '0.9'
               }
+          }
+          dependencies {
+              implementation 'androidx.media3:media3-exoplayer:1.5.1'
+              implementation 'androidx.media3:media3-exoplayer-hls:1.5.1'
           }
           EOF
           cat > app/src/main/res/drawable/icon.xml <<'EOF'
@@ -134,9 +139,10 @@ jobs:
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET"/>
+              <uses-permission android:name="android.permission.RECORD_AUDIO"/>
               <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
               <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
-              <application android:label="Sat Remote" android:icon="@drawable/icon"
+              <application android:label="Sat Remote" android:icon="@drawable/icon" android:usesCleartextTraffic="true"
                   android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
                   <activity android:name=".MainActivity" android:exported="true">
                       <intent-filter>
@@ -205,6 +211,7 @@ jobs:
                   setTheme(dark ? android.R.style.Theme_DeviceDefault_NoActionBar
                                 : android.R.style.Theme_DeviceDefault_Light_NoActionBar);
                   super.onCreate(state);
+                  audio = new AudioPlayer(this);
                   host = pref("ip", "");
                   lm = (LocationManager) getSystemService(LOCATION_SERVICE);
                   sm = (SensorManager) getSystemService(SENSOR_SERVICE);
@@ -364,79 +371,31 @@ jobs:
                       }).show();
               }
 
-              private android.media.MediaPlayer player;
-
-              private void stopAudio() {
-                  if (player != null) player.release();
-                  player = null;
-              }
-
-              private void play(File f) {
-                  stopAudio();
-                  try {
-                      player = new android.media.MediaPlayer();
-                      player.setDataSource(f.getAbsolutePath());
-                      player.prepare();
-                      player.start();
-                  } catch (Exception e) {
-                      stopAudio();
-                      toast("ما كدرت أشغل هذا الملف");
-                      return;
-                  }
-                  AlertDialog d = new AlertDialog.Builder(this).setTitle(f.getName())
-                      .setPositiveButton("إيقاف مؤقت", null)
-                      .setNegativeButton("إغلاق", null).create();
-                  d.setOnDismissListener(x -> stopAudio());
-                  d.show();
-                  Button pause = d.getButton(AlertDialog.BUTTON_POSITIVE);
-                  pause.setOnClickListener(v -> {
-                      if (player == null) return;
-                      if (player.isPlaying()) {
-                          player.pause();
-                          pause.setText("تشغيل");
-                      } else {
-                          player.start();
-                          pause.setText("إيقاف مؤقت");
-                      }
-                  });
-              }
+              private AudioPlayer audio;
 
               private void open(File f) {
                   if (f.getName().toLowerCase(Locale.US).matches(".*\\.(mp3|m4a|aac|wav|ogg|flac|opus|amr)")) {
-                      play(f);
+                      AudioPlayer.Item one = new AudioPlayer.Item();
+                      one.name = f.getName();
+                      one.url = android.net.Uri.fromFile(f).toString();
+                      audio.play(one);
                       return;
                   }
-                  List<String> names = new ArrayList<>(), urls = new ArrayList<>();
-                  StringBuilder text = new StringBuilder();
-                  try (BufferedReader in = new BufferedReader(new InputStreamReader(new FileInputStream(f), "UTF-8"))) {
-                      String line, name = null;
-                      while ((line = in.readLine()) != null) {
-                          if (text.length() < 20000) text.append(line).append('\n');
-                          line = line.trim();
-                          if (line.startsWith("#EXTINF")) name = line.substring(line.lastIndexOf(',') + 1);
-                          else if (!line.startsWith("#") && line.contains("://")) {
-                              names.add(name != null ? name : line);
-                              urls.add(line);
-                              name = null;
-                          }
+                  try {
+                      List<AudioPlayer.Item> items = AudioPlayer.parse(f);
+                      if (f.getName().toLowerCase(Locale.US).matches(".*\\.m3u8?") && !items.isEmpty()) {
+                          audio.list(f.getName(), items);
+                          return;
                       }
+                      StringBuilder text = new StringBuilder();
+                      try (BufferedReader in = new BufferedReader(new InputStreamReader(new FileInputStream(f), "UTF-8"))) {
+                          String line;
+                          while ((line = in.readLine()) != null && text.length() < 20000) text.append(line).append('\n');
+                      }
+                      new AlertDialog.Builder(this).setTitle(f.getName()).setMessage(text.toString()).show();
                   } catch (IOException e) {
                       toast("ما كدرت أقرأ الملف");
-                      return;
                   }
-                  AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle(f.getName());
-                  if (f.getName().toLowerCase(Locale.US).endsWith(".m3u") && !urls.isEmpty())
-                      d.setItems(names.toArray(new String[0]), (x, i) -> {
-                          android.content.Intent play = new android.content.Intent(android.content.Intent.ACTION_VIEW);
-                          play.setDataAndType(android.net.Uri.parse(urls.get(i)), "video/*");
-                          try {
-                              startActivity(play);
-                          } catch (android.content.ActivityNotFoundException e) {
-                              toast("نزّل مشغل فيديو مثل VLC");
-                          }
-                      });
-                  else d.setMessage(text.toString());
-                  d.show();
               }
 
               private void toast(String m) {
@@ -452,7 +411,7 @@ jobs:
                       if (c != null && c.moveToFirst())
                           name = c.getString(c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME));
                   }
-                  if (name == null || !name.toLowerCase(Locale.US).matches(".*\\.(xml|m3u|cfg|mp3|m4a|aac|wav|ogg|flac|opus|amr)")) {
+                  if (name == null || !name.toLowerCase(Locale.US).matches(".*\\.(xml|m3u|m3u8|cfg|mp3|m4a|aac|wav|ogg|flac|opus|amr)")) {
                       toast("اختار ملف صوتي أو xml أو m3u أو cfg");
                       return;
                   }
@@ -903,10 +862,403 @@ jobs:
 
               @Override
               protected void onDestroy() {
-                  stopAudio();
+                  audio.stop();
                   io.shutdownNow();
                   close();
                   super.onDestroy();
+              }
+          }
+          EOF
+          cat > app/src/main/java/com/my/satremote/AudioPlayer.java <<'EOF'
+          package com.my.satremote;
+
+          import android.app.*;
+          import android.content.Context;
+          import android.graphics.*;
+          import android.media.*;
+          import android.view.*;
+          import android.widget.*;
+          import androidx.media3.common.*;
+          import androidx.media3.common.audio.*;
+          import androidx.media3.datasource.*;
+          import androidx.media3.exoplayer.*;
+          import androidx.media3.exoplayer.audio.*;
+          import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+          import java.io.*;
+          import java.net.*;
+          import java.nio.*;
+          import java.util.*;
+          import java.util.concurrent.*;
+
+          final class AudioPlayer {
+              static final class Item {
+                  String name = "", url = "", logo = "", agent = "SatRemote";
+              }
+
+              private static final int RATE = 16000, MAX_DELAY = 120, FRAMES = 3000, LISTEN = 400;
+              private final Activity app;
+              private final ExecutorService pool = Executors.newFixedThreadPool(3);
+              private final Map<String, Bitmap> logos = new ConcurrentHashMap<>();
+              private ExoPlayer player;
+              private Delay delay;
+              private volatile boolean listening;
+
+              AudioPlayer(Activity a) { app = a; }
+
+              static List<Item> parse(File f) throws IOException {
+                  List<Item> out = new ArrayList<>();
+                  try (BufferedReader in = new BufferedReader(new InputStreamReader(new FileInputStream(f), "UTF-8"))) {
+                      Item it = new Item();
+                      String line;
+                      while ((line = in.readLine()) != null) {
+                          line = line.replace("\uFEFF", "").trim();
+                          if (line.startsWith("#EXTINF")) {
+                              it.name = line.substring(line.lastIndexOf(',') + 1).trim();
+                              int a = line.indexOf("tvg-logo=\"");
+                              if (a >= 0) {
+                                  int b = line.indexOf('"', a + 10);
+                                  if (b > 0) it.logo = line.substring(a + 10, b);
+                              }
+                          } else if (line.startsWith("#EXTVLCOPT:http-user-agent=")) {
+                              it.agent = line.substring(line.indexOf('=') + 1);
+                          } else if (!line.startsWith("#") && line.contains("://")) {
+                              int bar = line.indexOf('|');
+                              it.url = bar < 0 ? line : line.substring(0, bar);
+                              int ua = line.indexOf("User-Agent=");
+                              if (bar > 0 && ua > bar) it.agent = line.substring(ua + 11).split("&")[0];
+                              if (it.name.isEmpty()) it.name = it.url;
+                              out.add(it);
+                              it = new Item();
+                          }
+                      }
+                  }
+                  return out;
+              }
+
+              private int dp(int v) {
+                  return Math.round(v * app.getResources().getDisplayMetrics().density);
+              }
+
+              private void logo(ImageView view, Item it) {
+                  view.setTag(it.logo);
+                  Bitmap cached = logos.get(it.logo);
+                  if (cached != null) {
+                      view.setImageBitmap(cached);
+                      return;
+                  }
+                  Bitmap b = Bitmap.createBitmap(dp(48), dp(48), Bitmap.Config.ARGB_8888);
+                  Canvas c = new Canvas(b);
+                  Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                  p.setColor(Color.HSVToColor(new float[]{Math.abs(it.name.hashCode() % 360), 0.6f, 0.7f}));
+                  c.drawCircle(dp(24), dp(24), dp(24), p);
+                  p.setColor(Color.WHITE);
+                  p.setTextSize(dp(22));
+                  p.setTextAlign(Paint.Align.CENTER);
+                  c.drawText(it.name.isEmpty() ? "?" : it.name.substring(0, it.name.offsetByCodePoints(0, 1)), dp(24), dp(32), p);
+                  view.setImageBitmap(b);
+                  if (!it.logo.startsWith("http")) return;
+                  pool.execute(() -> {
+                      try {
+                          URLConnection u = new URL(it.logo).openConnection();
+                          u.setConnectTimeout(5000);
+                          u.setReadTimeout(5000);
+                          try (InputStream in = u.getInputStream()) {
+                              Bitmap got = BitmapFactory.decodeStream(in);
+                              if (got == null) return;
+                              logos.put(it.logo, got);
+                              app.runOnUiThread(() -> {
+                                  if (it.logo.equals(view.getTag())) view.setImageBitmap(got);
+                              });
+                          }
+                      } catch (Exception ignored) { }
+                  });
+              }
+
+              void list(String title, List<Item> items) {
+                  ArrayAdapter<Item> adapter = new ArrayAdapter<Item>(app, 0, items) {
+                      @Override
+                      public View getView(int i, View old, ViewGroup parent) {
+                          LinearLayout r = new LinearLayout(app);
+                          r.setGravity(Gravity.CENTER_VERTICAL);
+                          r.setPadding(dp(16), dp(8), dp(16), dp(8));
+                          ImageView img = new ImageView(app);
+                          r.addView(img, dp(48), dp(48));
+                          logo(img, getItem(i));
+                          TextView t = new TextView(app);
+                          t.setText(getItem(i).name);
+                          t.setTextSize(16);
+                          t.setPadding(dp(12), 0, dp(12), 0);
+                          r.addView(t);
+                          return r;
+                      }
+                  };
+                  new AlertDialog.Builder(app).setTitle(title).setAdapter(adapter, (d, i) -> play(items.get(i))).show();
+              }
+
+              private Button button(LinearLayout row, String text, Runnable run) {
+                  Button b = new Button(app);
+                  b.setText(text);
+                  b.setAllCaps(false);
+                  b.setOnClickListener(v -> run.run());
+                  row.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
+                  return b;
+              }
+
+              private LinearLayout row(LinearLayout box) {
+                  LinearLayout r = new LinearLayout(app);
+                  r.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+                  box.addView(r);
+                  return r;
+              }
+
+              void play(Item it) {
+                  stop();
+                  final Delay d0 = new Delay();
+                  delay = d0;
+                  DefaultRenderersFactory renderers = new DefaultRenderersFactory(app) {
+                      @Override
+                      protected AudioSink buildAudioSink(Context context, boolean floatOut, boolean params) {
+                          return new DefaultAudioSink.Builder(context).setAudioProcessors(new AudioProcessor[]{d0}).build();
+                      }
+                  };
+                  DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
+                          .setUserAgent(it.agent).setAllowCrossProtocolRedirects(true);
+                  player = new ExoPlayer.Builder(app, renderers)
+                          .setMediaSourceFactory(new DefaultMediaSourceFactory(new DefaultDataSource.Factory(app, http)))
+                          .build();
+
+                  LinearLayout box = new LinearLayout(app);
+                  box.setOrientation(LinearLayout.VERTICAL);
+                  box.setPadding(dp(12), dp(12), dp(12), dp(8));
+                  box.setKeepScreenOn(true);
+                  ImageView img = new ImageView(app);
+                  box.addView(img, -1, dp(96));
+                  logo(img, it);
+                  TextView state = new TextView(app);
+                  state.setGravity(Gravity.CENTER);
+                  state.setText("جاري الاتصال...");
+                  box.addView(state);
+
+                  final ExoPlayer current = player;
+                  final boolean[] retried = {false};
+                  current.addListener(new Player.Listener() {
+                      @Override
+                      public void onPlaybackStateChanged(int s) {
+                          if (s == Player.STATE_BUFFERING) state.setText("جاري التحميل...");
+                          if (s == Player.STATE_READY) state.setText(label());
+                          if (s == Player.STATE_ENDED) state.setText("انتهى البث");
+                      }
+
+                      @Override
+                      public void onPlayerError(PlaybackException e) {
+                          if (!retried[0]) {
+                              retried[0] = true;
+                              current.setMediaItem(new MediaItem.Builder().setUri(it.url)
+                                      .setMimeType(MimeTypes.APPLICATION_M3U8).build());
+                              current.prepare();
+                          } else state.setText("ما اشتغل الرابط: " + e.getErrorCodeName());
+                      }
+                  });
+
+                  LinearLayout a = row(box);
+                  button(a, "-10 ث", () -> { d0.shift(10); state.setText(label()); });
+                  Button pause = button(a, "إيقاف مؤقت", () -> { });
+                  pause.setOnClickListener(v -> {
+                      d0.paused = !d0.paused;
+                      pause.setText(d0.paused ? "تشغيل" : "إيقاف مؤقت");
+                      state.setText(label());
+                  });
+                  button(a, "+10 ث", () -> { d0.shift(-10); state.setText(label()); });
+                  LinearLayout b = row(box);
+                  button(b, "أخّر 0.5", () -> { d0.shift(0.5); state.setText(label()); });
+                  button(b, "مباشر", () -> { d0.set(0); state.setText(label()); });
+                  button(b, "قدّم 0.5", () -> { d0.shift(-0.5); state.setText(label()); });
+                  LinearLayout c = row(box);
+                  button(c, "مزامنة تلقائية مع التلفزيون", () -> sync(state));
+
+                  AlertDialog dialog = new AlertDialog.Builder(app).setTitle(it.name).setView(box)
+                          .setNegativeButton("إغلاق", null).create();
+                  dialog.setCanceledOnTouchOutside(false);
+                  dialog.setOnDismissListener(x -> stop());
+                  dialog.show();
+
+                  current.setMediaItem(MediaItem.fromUri(it.url));
+                  current.prepare();
+                  current.play();
+              }
+
+              private String label() {
+                  if (delay == null) return "";
+                  double s = delay.seconds();
+                  String t = s < 0.1 ? "مباشر" : String.format(Locale.US, "متأخر %.1f ثانية", s);
+                  return delay.paused ? "متوقف مؤقتاً، " + t : t;
+              }
+
+              void stop() {
+                  listening = false;
+                  if (player != null) player.release();
+                  player = null;
+                  delay = null;
+              }
+
+              // Listens to the TV through the mic and finds where the same crowd noise is in the stream.
+              private void sync(TextView state) {
+                  if (app.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != 0) {
+                      app.requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 3);
+                      state.setText("اسمح بالمايك واضغط مزامنة مرة ثانية");
+                      return;
+                  }
+                  final Delay d = delay;
+                  if (d == null || listening) return;
+                  if (d.frames() < LISTEN + 100) {
+                      state.setText("خلي الصوت يشتغل 30 ثانية وبعدين اضغط مزامنة");
+                      return;
+                  }
+                  listening = true;
+                  d.muted = true;
+                  state.setText("دا أسمع صوت التلفزيون 20 ثانية...");
+                  pool.execute(() -> {
+                      String message = "ما كدرت أسمع من المايك";
+                      AudioRecord rec = null;
+                      try {
+                          int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+                          rec = new AudioRecord(MediaRecorder.AudioSource.MIC, RATE, AudioFormat.CHANNEL_IN_MONO,
+                                  AudioFormat.ENCODING_PCM_16BIT, Math.max(min, RATE));
+                          rec.startRecording();
+                          float[] mic = new float[LISTEN];
+                          short[] buf = new short[RATE / 20];
+                          for (int f = 0; f < LISTEN && listening; f++) {
+                              int got = 0;
+                              while (got < buf.length) {
+                                  int n = rec.read(buf, got, buf.length - got);
+                                  if (n <= 0) throw new IOException("mic");
+                                  got += n;
+                              }
+                              double sum = 0;
+                              for (short s : buf) sum += (double) s * s;
+                              mic[f] = (float) Math.log(1 + sum / buf.length);
+                          }
+                          double lag = match(mic, d.history());
+                          if (lag < 0) message = "ما لگيت تطابق. قرّب الموبايل من التلفزيون، أو الصوت متأخر عن التلفزيون";
+                          else {
+                              d.set(Math.max(0, lag - 0.4));
+                              message = null;
+                          }
+                      } catch (Exception ignored) {
+                      } finally {
+                          if (rec != null) rec.release();
+                          d.muted = false;
+                          listening = false;
+                      }
+                      final String m = message;
+                      app.runOnUiThread(() -> state.setText(m != null ? m : "تمت المزامنة، " + label()));
+                  });
+              }
+
+              private static double[] flatten(float[] x) {
+                  double[] out = new double[x.length];
+                  for (int i = 0; i < x.length; i++) {
+                      int a = Math.max(0, i - 40), b = Math.min(x.length, i + 41);
+                      double sum = 0;
+                      for (int j = a; j < b; j++) sum += x[j];
+                      out[i] = x[i] - sum / (b - a);
+                  }
+                  return out;
+              }
+
+              static double match(float[] mic, float[] stream) {
+                  double[] m = flatten(mic), s = flatten(stream);
+                  int lags = Math.min(s.length - m.length, MAX_DELAY * 20) + 1;
+                  if (lags <= 0) return -1;
+                  double[] score = new double[lags];
+                  int best = 0;
+                  for (int k = 0; k < lags; k++) {
+                      int start = s.length - m.length - k;
+                      double xy = 0, xx = 0, yy = 0;
+                      for (int i = 0; i < m.length; i++) {
+                          double x = m[i], y = s[start + i];
+                          xy += x * y;
+                          xx += x * x;
+                          yy += y * y;
+                      }
+                      score[k] = xy / Math.sqrt(xx * yy + 1e-9);
+                      if (score[k] > score[best]) best = k;
+                  }
+                  double second = 0;
+                  for (int k = 0; k < lags; k++)
+                      if (Math.abs(k - best) > 40) second = Math.max(second, score[k]);
+                  return score[best] >= 0.3 && score[best] - second >= 0.05 ? best / 20.0 : -1;
+              }
+
+              // Keeps the last two minutes of sound, so it can be played back late.
+              private static final class Delay extends BaseAudioProcessor {
+                  volatile boolean paused, muted;
+                  private short[] ring = new short[0];
+                  private long written, lag;
+                  private int rate, channels, count;
+                  private double sum;
+                  private final float[] env = new float[FRAMES];
+                  private long envCount;
+
+                  @Override
+                  protected AudioProcessor.AudioFormat onConfigure(AudioProcessor.AudioFormat in)
+                          throws AudioProcessor.UnhandledAudioFormatException {
+                      if (in.encoding != C.ENCODING_PCM_16BIT) throw new AudioProcessor.UnhandledAudioFormatException(in);
+                      if (in.sampleRate != rate || in.channelCount != channels) {
+                          synchronized (this) {
+                              rate = in.sampleRate;
+                              channels = in.channelCount;
+                              ring = new short[rate * channels * (MAX_DELAY + 1)];
+                              written = 0;
+                              envCount = 0;
+                          }
+                      }
+                      return in;
+                  }
+
+                  @Override
+                  public void queueInput(ByteBuffer in) {
+                      int n = in.remaining() / 2;
+                      ByteBuffer out = replaceOutputBuffer(n * 2);
+                      synchronized (this) {
+                          if (paused) lag = Math.min(lag + n, (long) rate * channels * MAX_DELAY);
+                          int step = rate / 20 * channels;
+                          for (int i = 0; i < n; i++) {
+                              short s = in.getShort();
+                              ring[(int) (written % ring.length)] = s;
+                              long at = written - lag;
+                              out.putShort(paused || muted || at < 0 ? 0 : ring[(int) (at % ring.length)]);
+                              written++;
+                              sum += (double) s * s;
+                              if (++count >= step) {
+                                  env[(int) (envCount++ % FRAMES)] = (float) Math.log(1 + sum / count);
+                                  sum = 0;
+                                  count = 0;
+                              }
+                          }
+                      }
+                      out.flip();
+                  }
+
+                  synchronized void set(double seconds) {
+                      double s = Math.max(0, Math.min(MAX_DELAY, seconds));
+                      lag = (long) (s * rate) * channels;
+                  }
+
+                  synchronized double seconds() {
+                      return rate == 0 ? 0 : (double) lag / channels / rate;
+                  }
+
+                  void shift(double by) { set(seconds() + by); }
+
+                  synchronized long frames() { return envCount; }
+
+                  synchronized float[] history() {
+                      int n = (int) Math.min(envCount, FRAMES);
+                      float[] out = new float[n];
+                      for (int i = 0; i < n; i++) out[i] = env[(int) ((envCount - n + i) % FRAMES)];
+                      return out;
+                  }
               }
           }
           EOF
