@@ -1862,4 +1862,66 @@ jobs:
                       if (in.encoding != C.ENCODING_PCM_16BIT) throw new AudioProcessor.UnhandledAudioFormatException(in);
                       if (in.sampleRate != rate || in.channelCount != channels) {
                           synchroniz
+          rate = in.sampleRate;
+                              channels = in.channelCount;
+                              ring = new short[rate * channels * (MAX_DELAY + 1)];
+                              written = 0;
+                              envCount = 0;
+                          }
+                      }
+                      return in;
+                  }
+
+                  @Override
+                  public void queueInput(ByteBuffer in) {
+                      int n = in.remaining() / 2;
+                      ByteBuffer out = replaceOutputBuffer(n * 2);
+                      synchronized (this) {
+                          if (paused) lag = Math.min(lag + n, (long) rate * channels * MAX_DELAY);
+                          int step = rate / 20 * channels;
+                          for (int i = 0; i < n; i++) {
+                              short s = in.getShort();
+                              ring[(int) (written % ring.length)] = s;
+                              long at = written - lag;
+                              out.putShort(paused || muted || at < 0 ? 0 : ring[(int) (at % ring.length)]);
+                              written++;
+                              sum += (double) s * s;
+                              if (++count >= step) {
+                                  env[(int) (envCount++ % FRAMES)] = (float) Math.log(1 + sum / count);
+                                  sum = 0;
+                                  count = 0;
+                              }
+                          }
+                      }
+                      out.flip();
+                  }
+
+                  synchronized void set(double seconds) {
+                      double s = Math.max(0, Math.min(MAX_DELAY, seconds));
+                      lag = (long) (s * rate) * channels;
+                  }
+
+                  synchronized double seconds() {
+                      return rate == 0 ? 0 : (double) lag / channels / rate;
+                  }
+
+                  void shift(double by) { set(seconds() + by); }
+
+                  synchronized long frames() { return envCount; }
+
+                  synchronized float[] history() {
+                      int n = (int) Math.min(envCount, FRAMES);
+                      float[] out = new float[n];
+                      for (int i = 0; i < n; i++) out[i] = env[(int) ((envCount - n + i) % FRAMES)];
+                      return out;
+                  }
+              }
+          }
+          EOF
+      - run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SatRemote
+          path: app/build/outputs/apk/debug/app-debug.apk
+
       
