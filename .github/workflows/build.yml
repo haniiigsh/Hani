@@ -30,8 +30,8 @@ jobs:
                   applicationId 'com.my.satremote'
                   minSdk 23
                   targetSdk 35
-                  versionCode 17
-                  versionName '1.5'
+                  versionCode 20
+                  versionName '1.8'
               }
           }
           dependencies {
@@ -331,14 +331,21 @@ jobs:
               <uses-permission android:name="android.permission.RECORD_AUDIO"/>
               <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
               <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+              <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+              <uses-permission android:name="android.permission.WAKE_LOCK"/>
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
               <application android:label="ضغطة" android:icon="@drawable/icon" android:usesCleartextTraffic="true"
                   android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
-                  <activity android:name=".MainActivity" android:exported="true">
+                  <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN"/>
                           <category android:name="android.intent.category.LAUNCHER"/>
                       </intent-filter>
                   </activity>
+                  <service android:name=".PlayService" android:exported="false"
+                      android:foregroundServiceType="mediaPlayback"/>
               </application>
           </manifest>
           EOF
@@ -1100,6 +1107,7 @@ jobs:
 
               @Override
               public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+                  if (code == 4) return;
                   boolean granted = false;
                   for (int r : results) granted |= r == 0;
                   if (tab != 1) return;
@@ -1140,6 +1148,18 @@ jobs:
                       lm.removeUpdates(gps);
                   } catch (SecurityException ignored) { }
               }
+
+                  @Override
+                  protected void onStart() {
+                      super.onStart();
+                      audio.front(true);
+                  }
+
+                  @Override
+                  protected void onStop() {
+                      audio.front(false);
+                      super.onStop();
+                  }
 
               @Override
               protected void onPause() {
@@ -1272,7 +1292,7 @@ jobs:
 
               @Override
               protected void onDestroy() {
-                  audio.stop();
+                  audio.detach();
                   io.shutdownNow();
                   close();
                   super.onDestroy();
@@ -1284,6 +1304,9 @@ jobs:
 
           import android.app.*;
           import android.content.Context;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.provider.Settings;
           import android.graphics.*;
           import android.graphics.drawable.GradientDrawable;
           import android.media.*;
@@ -1312,11 +1335,23 @@ jobs:
               private final Activity app;
               private final ExecutorService pool = Executors.newFixedThreadPool(3);
               private final Map<String, Bitmap> logos = new ConcurrentHashMap<>();
-              private ExoPlayer player;
-              private Delay delay;
-              private volatile boolean listening;
+              private static ExoPlayer player;
+              private static Delay delay;
+              private static volatile boolean listening;
+              private static Item playing;
+              private static String status = "";
+              private static TextView stateView;
+              private static AlertDialog open;
+              private static View bubble;
+              private static Context ctx;
+              private static AudioPlayer ui;
+              private static boolean front, openOnStart;
 
-              AudioPlayer(Activity a) { app = a; }
+              AudioPlayer(Activity a) {
+                  app = a;
+                  ctx = a.getApplicationContext();
+                  ui = this;
+              }
 
               static List<Item> parse(File f) throws IOException {
                   return parse(new FileInputStream(f));
@@ -1464,7 +1499,17 @@ jobs:
               }
 
               void play(Item it) {
-                  stop();
+                  if (android.os.Build.VERSION.SDK_INT >= 33
+                          && app.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != 0)
+                      app.requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 4);
+                  if (player == null || playing == null || !playing.url.equals(it.url)) start(ctx, it);
+                  show();
+              }
+
+              private static void start(Context app, final Item it) {
+                  release();
+                  playing = it;
+                  status = "جاري الاتصال...";
                   final Delay d0 = new Delay();
                   delay = d0;
                   DefaultRenderersFactory renderers = new DefaultRenderersFactory(app) {
@@ -1477,34 +1522,8 @@ jobs:
                           .setUserAgent(it.agent).setAllowCrossProtocolRedirects(true);
                   player = new ExoPlayer.Builder(app, renderers)
                           .setMediaSourceFactory(new DefaultMediaSourceFactory(new DefaultDataSource.Factory(app, http)))
+                          .setWakeMode(C.WAKE_MODE_NETWORK)
                           .build();
-
-                  LinearLayout box = new LinearLayout(app);
-                  box.setOrientation(LinearLayout.VERTICAL);
-                  box.setPadding(dp(12), dp(12), dp(12), dp(8));
-                  box.setKeepScreenOn(true);
-                  box.setBackground(round(0xFF141821, 24));
-                  TextView name = new TextView(app);
-                  name.setText(it.name);
-                  name.setTextSize(20);
-                  name.setTextColor(Color.WHITE);
-                  name.setGravity(Gravity.CENTER);
-                  name.setPadding(0, dp(4), 0, dp(10));
-                  box.addView(name);
-                  ImageView img = new ImageView(app);
-                  box.addView(img, -1, dp(96));
-                  logo(img, it);
-                  TextView state = new TextView(app);
-                  state.setGravity(Gravity.CENTER);
-                  state.setTextColor(0xFFFFC94D);
-                  state.setPadding(0, dp(8), 0, dp(8));
-                  state.setText("جاري الاتصال...");
-                  box.addView(state);
-
-                  // Stays moving while the stream is stuck or reconnecting.
-                  Waves signal = new Waves(app);
-                  signal.setVisibility(View.GONE);
-                  box.addView(signal, -1, dp(56));
 
                   final ExoPlayer current = player;
                   final boolean[] retried = {false}, started = {false}, waiting = {false};
@@ -1524,7 +1543,7 @@ jobs:
                       }
                   };
                   final Runnable lost = () -> {
-                      state.setText("النت ضعيف، جاري إعادة الاتصال...");
+                      say("النت ضعيف، جاري إعادة الاتصال...");
                       if (!waiting[0]) {
                           waiting[0] = true;
                           timer.postDelayed(reconnect, 2000);
@@ -1537,14 +1556,13 @@ jobs:
                               started[0] = true;
                               waiting[0] = false;
                               timer.removeCallbacks(reconnect);
-                              signal.setVisibility(d0.paused ? View.INVISIBLE : View.VISIBLE);
-                              state.setText(label());
+                              say(label());
                           } else if (started[0] && (s == Player.STATE_BUFFERING || s == Player.STATE_ENDED)) {
                               lost.run();
                           } else if (s == Player.STATE_BUFFERING) {
-                              state.setText("جاري التحميل...");
+                              say("جاري التحميل...");
                           } else if (s == Player.STATE_ENDED) {
-                              state.setText("انتهى البث");
+                              say("انتهى البث");
                           }
                       }
 
@@ -1557,19 +1575,54 @@ jobs:
                               current.setMediaItem(new MediaItem.Builder().setUri(it.url)
                                       .setMimeType(MimeTypes.APPLICATION_M3U8).build());
                               current.prepare();
-                          } else state.setText("ما اشتغل الرابط: " + e.getErrorCodeName());
+                          } else say("ما اشتغل الرابط: " + e.getErrorCodeName());
                       }
                   });
 
+                  current.setMediaItem(MediaItem.fromUri(it.url));
+                  current.prepare();
+                  current.play();
+                  Intent service = new Intent(app, PlayService.class).putExtra("name", it.name);
+                  if (android.os.Build.VERSION.SDK_INT >= 26) app.startForegroundService(service);
+                  else app.startService(service);
+                }
+
+                private void show() {
+                  if (open != null || player == null) return;
+                  final Delay d0 = delay;
+                  LinearLayout box = new LinearLayout(app);
+                  box.setOrientation(LinearLayout.VERTICAL);
+                  box.setPadding(dp(12), dp(12), dp(12), dp(8));
+                  box.setKeepScreenOn(true);
+                  box.setBackground(round(0xFF141821, 24));
+                  TextView name = new TextView(app);
+                  name.setText(playing.name);
+                  name.setTextSize(20);
+                  name.setTextColor(Color.WHITE);
+                  name.setGravity(Gravity.CENTER);
+                  name.setPadding(0, dp(4), 0, dp(10));
+                  box.addView(name);
+                  ImageView img = new ImageView(app);
+                  box.addView(img, -1, dp(96));
+                  logo(img, playing);
+                  TextView state = new TextView(app);
+                  state.setGravity(Gravity.CENTER);
+                  state.setTextColor(0xFFFFC94D);
+                  state.setPadding(0, dp(8), 0, dp(8));
+                  state.setText(status);
+                  stateView = state;
+                  box.addView(state);
+
+                  // The last 15 seconds of real sound; a red line means nothing arrived.
+                  box.addView(new Scope(app, d0), -1, dp(110));
+
                   LinearLayout a = row(box);
                   button(a, "-10 ث", () -> { d0.shift(10); state.setText(label()); });
-                  Button pause = button(a, "إيقاف مؤقت", () -> { });
+                  Button pause = button(a, d0.paused ? "تشغيل" : "إيقاف مؤقت", () -> { });
                   pause.setOnClickListener(v -> {
                       d0.paused = !d0.paused;
                       pause.setText(d0.paused ? "تشغيل" : "إيقاف مؤقت");
                       state.setText(label());
-                      if (signal.getVisibility() != View.GONE)
-                          signal.setVisibility(d0.paused ? View.INVISIBLE : View.VISIBLE);
                   });
                   button(a, "+10 ث", () -> { d0.shift(-10); state.setText(label()); });
                   LinearLayout b = row(box);
@@ -1597,36 +1650,273 @@ jobs:
                   hint.setTextColor(0xFF9AA3B2);
                   hint.setGravity(Gravity.CENTER);
                   box.addView(hint);
+                  button(row(box), "خيارات المشغّل العائم", this::options);
 
                   ScrollView scroll = new ScrollView(app);
                   scroll.addView(box);
-                  AlertDialog dialog = new AlertDialog.Builder(app).setView(scroll)
-                          .setNegativeButton("إغلاق", null).create();
+                  final AlertDialog dialog = new AlertDialog.Builder(app).setView(scroll)
+                          .setNegativeButton("تصغير", null)
+                          .setNeutralButton("إطفاء", (x, w) -> stop())
+                          .setPositiveButton("المشغّل العائم", null).create();
                   dialog.setCanceledOnTouchOutside(false);
-                  dialog.setOnDismissListener(x -> stop());
+                  dialog.setOnDismissListener(x -> {
+                      if (open != dialog) return;
+                      open = null;
+                      stateView = null;
+                      listening = false;
+                      if (player != null && front && !overlayAllowed())
+                          Toast.makeText(app, "الصوت مستمر، اختار نفس الصوتية حتى ترجع لها", Toast.LENGTH_LONG).show();
+                      update();
+                  });
+                  open = dialog;
                   dialog.show();
                   dialog.getWindow().setBackgroundDrawable(round(0xFF141821, 24));
+                  dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                      if (overlayAllowed()) dialog.dismiss();
+                      else app.startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                              Uri.parse("package:" + app.getPackageName())));
+                  });
+                  update();
+                }
 
-                  current.setMediaItem(MediaItem.fromUri(it.url));
-                  current.prepare();
-                  current.play();
-              }
-
-              private String label() {
+              private static String label() {
                   if (delay == null) return "";
                   double s = delay.seconds();
                   String t = s < 0.1 ? "مباشر" : String.format(Locale.US, "متأخر %.1f ثانية", s);
                   return delay.paused ? "متوقف مؤقتاً، " + t : t;
               }
 
-              void stop() {
+              private static void say(String text) {
+                  status = text;
+                  if (stateView != null) stateView.setText(text);
+              }
+
+              private static void release() {
                   listening = false;
+                  removeBubble();
+                  AlertDialog dialog = open;
+                  open = null;
+                  stateView = null;
+                  if (dialog != null && dialog.isShowing()) {
+                      try { dialog.dismiss(); } catch (Exception ignored) { }
+                  }
                   if (player != null) player.release();
                   player = null;
                   delay = null;
               }
 
-              // Listens to the TV through the mic and finds where the same crowd noise is in the stream.
+              static void stop() {
+                  release();
+                  playing = null;
+                  if (ctx != null) ctx.stopService(new Intent(ctx, PlayService.class));
+              }
+
+              // The screen is closing; the sound keeps going.
+              void detach() {
+                  if (open != null) open.dismiss();
+                  open = null;
+                  stateView = null;
+                  listening = false;
+              }
+
+              void front(boolean on) {
+                  front = on;
+                  ui = this;
+                  if (on && openOnStart) {
+                      openOnStart = false;
+                      show();
+                  }
+                  update();
+              }
+
+              private static android.content.SharedPreferences look() {
+                  return ctx.getSharedPreferences("bubble", Context.MODE_PRIVATE);
+              }
+
+              private void options() {
+                  LinearLayout box = new LinearLayout(app);
+                  box.setOrientation(LinearLayout.VERTICAL);
+                  box.setPadding(dp(20), dp(8), dp(20), 0);
+
+                  TextView t1 = new TextView(app);
+                  t1.setText("الشكل");
+                  box.addView(t1);
+                  final RadioGroup shapes = new RadioGroup(app);
+                  String[] names = {"مستطيل", "مربع", "دائرة"};
+                  for (int i = 0; i < names.length; i++) {
+                      RadioButton r = new RadioButton(app);
+                      r.setText(names[i]);
+                      r.setId(i + 1);
+                      shapes.addView(r);
+                  }
+                  shapes.check(look().getInt("shape", 0) + 1);
+                  box.addView(shapes);
+
+                  TextView t2 = new TextView(app);
+                  t2.setText("المكان بالشاشة");
+                  box.addView(t2);
+                  final Spinner place = new Spinner(app);
+                  place.setAdapter(new ArrayAdapter<>(app, android.R.layout.simple_spinner_dropdown_item, new String[]{
+                          "مثل ما هو", "أعلى اليسار", "أعلى الوسط", "أعلى اليمين", "وسط اليسار", "وسط الشاشة",
+                          "وسط اليمين", "أسفل اليسار", "أسفل الوسط", "أسفل اليمين"}));
+                  box.addView(place);
+
+                  final TextView t3 = new TextView(app);
+                  t3.setPadding(0, dp(12), 0, 0);
+                  box.addView(t3);
+                  final SeekBar clear = new SeekBar(app);
+                  clear.setMax(70);
+                  clear.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                      @Override
+                      public void onProgressChanged(SeekBar bar, int v, boolean user) {
+                          t3.setText("وضوح المشغّل: " + (v + 30) + "%");
+                      }
+
+                      @Override
+                      public void onStartTrackingTouch(SeekBar bar) { }
+
+                      @Override
+                      public void onStopTrackingTouch(SeekBar bar) { }
+                  });
+                  int saved = look().getInt("alpha", 100);
+                  t3.setText("وضوح المشغّل: " + saved + "%");
+                  clear.setProgress(saved - 30);
+                  box.addView(clear);
+
+                  ScrollView scroll = new ScrollView(app);
+                  scroll.addView(box);
+                  new AlertDialog.Builder(app).setTitle("خيارات المشغّل العائم").setView(scroll)
+                          .setNegativeButton("إلغاء", null)
+                          .setPositiveButton("حفظ", (d, w) -> {
+                              android.content.SharedPreferences.Editor e = look().edit()
+                                      .putInt("shape", shapes.getCheckedRadioButtonId() - 1)
+                                      .putInt("alpha", clear.getProgress() + 30);
+                              int at = place.getSelectedItemPosition() - 1;
+                              if (at >= 0) e.putFloat("fx", (at % 3) / 2f).putFloat("fy", (at / 3) / 2f);
+                              e.apply();
+                              removeBubble();
+                              update();
+                          }).show();
+              }
+
+              private static boolean overlayAllowed() {
+                  return Settings.canDrawOverlays(ctx);
+              }
+
+              private static void update() {
+                  if (player == null || !overlayAllowed() || (front && open != null)) removeBubble();
+                  else if (bubble == null) addBubble();
+              }
+
+              private static void removeBubble() {
+                  if (bubble == null) return;
+                  ((WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE)).removeView(bubble);
+                  bubble = null;
+              }
+
+              private static TextView chip(String text) {
+                  TextView t = new TextView(ctx);
+                  float one = ctx.getResources().getDisplayMetrics().density;
+                  t.setText(text);
+                  t.setTextColor(Color.WHITE);
+                  t.setTextSize(16);
+                  t.setGravity(Gravity.CENTER);
+                  t.setMinWidth((int) (40 * one));
+                  t.setMinHeight((int) (36 * one));
+                  return t;
+              }
+
+              private static void addBubble() {
+                  final Delay d = delay;
+                  final float one = ctx.getResources().getDisplayMetrics().density;
+                  final WindowManager wm = (WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE);
+                  final int shape = look().getInt("shape", 0); // 0 rectangle, 1 square, 2 circle
+                  final LinearLayout box = new LinearLayout(ctx);
+                  box.setOrientation(LinearLayout.VERTICAL);
+                  box.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+                  box.setGravity(Gravity.CENTER);
+                  int pad = (int) (8 * one);
+                  box.setPadding(pad, pad, pad, pad);
+                  GradientDrawable back = new GradientDrawable();
+                  back.setColor(0xFF141821);
+                  if (shape == 2) back.setShape(GradientDrawable.OVAL);
+                  else back.setCornerRadius(16 * one);
+                  back.setStroke((int) Math.max(1, one), 0xFFFFC94D);
+                  box.setBackground(back);
+
+                  TextView name = chip(playing.name);
+                  name.setTextSize(shape == 0 ? 13 : 11);
+                  name.setMinHeight(0);
+                  name.setSingleLine(true);
+                  name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                  final TextView pause = chip(d.paused ? "▶" : "❚❚");
+                  pause.setOnClickListener(v -> {
+                      d.paused = !d.paused;
+                      pause.setText(d.paused ? "▶" : "❚❚");
+                  });
+                  TextView close = chip("✕");
+                  close.setOnClickListener(v -> stop());
+                  LinearLayout top = new LinearLayout(ctx);
+                  top.setGravity(Gravity.CENTER);
+                  final int width, height;
+                  if (shape == 0) {
+                      width = (int) (220 * one);
+                      height = -2;
+                      top.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+                      top.addView(pause);
+                      top.addView(close);
+                      box.addView(top);
+                      box.addView(new Scope(ctx, d), -1, (int) (44 * one));
+                  } else {
+                      width = height = (int) (132 * one);
+                      box.addView(name, new LinearLayout.LayoutParams((int) (80 * one), -2));
+                      box.addView(new Scope(ctx, d), (int) (92 * one), (int) (36 * one));
+                      top.addView(pause);
+                      top.addView(close);
+                      box.addView(top);
+                  }
+
+                  final WindowManager.LayoutParams lp = new WindowManager.LayoutParams(width, height,
+                          android.os.Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                                  : WindowManager.LayoutParams.TYPE_PHONE,
+                          WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
+                  lp.gravity = Gravity.TOP | Gravity.LEFT;
+                  lp.alpha = look().getInt("alpha", 100) / 100f;
+                  // position is kept as a share of the free space, so it fits any screen
+                  final float freeW = ctx.getResources().getDisplayMetrics().widthPixels - width;
+                  final float freeH = ctx.getResources().getDisplayMetrics().heightPixels - (height > 0 ? height : 96 * one);
+                  lp.x = (int) (look().getFloat("fx", 0.1f) * freeW);
+                  lp.y = (int) (look().getFloat("fy", 0.1f) * freeH);
+                  final float[] from = new float[4];
+                  box.setOnTouchListener((v, e) -> {
+                      if (e.getAction() == MotionEvent.ACTION_DOWN) {
+                          from[0] = e.getRawX();
+                          from[1] = e.getRawY();
+                          from[2] = lp.x;
+                          from[3] = lp.y;
+                      } else if (e.getAction() == MotionEvent.ACTION_MOVE) {
+                          lp.x = (int) (from[2] + e.getRawX() - from[0]);
+                          lp.y = (int) (from[3] + e.getRawY() - from[1]);
+                          wm.updateViewLayout(box, lp);
+                      } else if (e.getAction() == MotionEvent.ACTION_UP
+                              && Math.abs(e.getRawX() - from[0]) + Math.abs(e.getRawY() - from[1]) < 12 * one) {
+                          if (front) ui.show();
+                          else {
+                              openOnStart = true;
+                              ctx.startActivity(new Intent(ctx, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                          }
+                          update();
+                      }
+                      if (e.getAction() == MotionEvent.ACTION_UP)
+                          look().edit().putFloat("fx", Math.max(0, Math.min(1, lp.x / freeW)))
+                                  .putFloat("fy", Math.max(0, Math.min(1, lp.y / freeH))).apply();
+                      return true;
+                  });
+                  wm.addView(box, lp);
+                  bubble = box;
+              }
+
+                      // Listens to the TV through the mic and finds where the same crowd noise is in the stream.
               private void sync(TextView state, View finger, View waves) {
                   if (app.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != 0) {
                       app.requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 3);
@@ -1674,7 +1964,8 @@ jobs:
                               for (short s : buf) sum += (double) s * s;
                               mic[f] = (float) Math.log(1 + sum / buf.length);
                           }
-                          double lag = match(mic, d.history());
+                          if (!listening) return;
+                              double lag = match(mic, d.history());
                           if (lag < 0) message = "ما لگيت تطابق. قرّب الموبايل من التلفزيون، أو الصوت متأخر عن التلفزيون";
                           else {
                               d.set(Math.max(0, lag - 0.4));
@@ -1756,6 +2047,66 @@ jobs:
                   }
               }
 
+              // Scrolls by the clock, so it keeps moving when the internet stops.
+              private static final class Scope extends View {
+                  private static final int BARS = 300; // 15 seconds, one every 50 ms
+                  private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                  private final float[] shown = new float[BARS];
+                  private final Delay d;
+                  private long seen, last;
+                  private int head, empty;
+                  private float previous;
+
+                  Scope(Context c, Delay delay) { super(c); d = delay; }
+
+                  private void tick() {
+                      long have = d.frames();
+                      if (have < seen) seen = 0;
+                      if (have - seen > 20) seen = have - 20;
+                      float v = 0;
+                      if (seen < have) {
+                          double rms = Math.sqrt(Math.max(0, Math.exp(d.level(seen++)) - 1));
+                          v = (float) Math.max(0.04, Math.min(1, Math.sqrt(rms / 8000)));
+                          previous = v;
+                          empty = 0;
+                      } else if (++empty < 8) v = previous;
+                      shown[head] = v;
+                      head = (head + 1) % BARS;
+                  }
+
+                  @Override
+                  protected void onDraw(Canvas c) {
+                      long now = android.os.SystemClock.uptimeMillis();
+                      if (last == 0 || now - last > BARS * 50) last = now - 50;
+                      while (now - last >= 50) {
+                          tick();
+                          last += 50;
+                      }
+                      float w = getWidth(), h = getHeight(), one = getResources().getDisplayMetrics().density;
+                      float mid = h / 2, step = w / BARS;
+                      p.setColor(0xFF0B0D12);
+                      c.drawRoundRect(new RectF(0, 0, w, h), 12 * one, 12 * one, p);
+                      p.setColor(0xFFFF4D57);
+                      c.drawRect(0, mid - one / 2, w, mid + one / 2, p);
+                      p.setColor(0xFF8FA3BF);
+                      for (int i = 0; i < BARS; i++) {
+                          float v = shown[(head + i) % BARS];
+                          if (v > 0) c.drawRect(i * step, mid - v * h * 0.3f, i * step + step * 0.7f, mid + v * h * 0.3f, p);
+                      }
+                      // where we are listening: further left means more delay
+                      float x = (float) Math.max(3 * one, Math.min(w - 3 * one, w * (1 - d.seconds() / 15)));
+                      p.setColor(Color.WHITE);
+                      c.drawRect(x - one, h * 0.18f, x + one, h * 0.82f, p);
+                      c.drawCircle(x, h * 0.18f, 3 * one, p);
+                      p.setTextSize(10 * one);
+                      p.setColor(0xFF9AA3B2);
+                      p.setTextAlign(Paint.Align.LEFT);
+                      c.drawText("-15 s", 8 * one, h - 6 * one, p);
+                      p.setTextAlign(Paint.Align.RIGHT);
+                      c.drawText("LIVE", w - 8 * one, h - 6 * one, p);
+                      postInvalidateDelayed(50);
+                  }
+              }
               // Keeps the last two minutes of sound, so it can be played back late.
               private static final class Delay extends BaseAudioProcessor {
                   volatile boolean paused, muted;
@@ -1819,6 +2170,8 @@ jobs:
 
                   synchronized long frames() { return envCount; }
 
+                  synchronized float level(long i) { return env[(int) (i % FRAMES)]; }
+
                   synchronized float[] history() {
                       int n = (int) Math.min(envCount, FRAMES);
                       float[] out = new float[n];
@@ -1826,6 +2179,47 @@ jobs:
                       return out;
                   }
               }
+          }
+          EOF
+          cat > app/src/main/java/com/my/satremote/PlayService.java <<'EOF'
+          package com.my.satremote;
+
+          import android.app.*;
+          import android.content.Intent;
+          import android.content.pm.ServiceInfo;
+          import android.os.Build;
+          import android.os.IBinder;
+
+          // Keeps the sound alive while the app is in the background.
+          public class PlayService extends Service {
+              @Override
+              public int onStartCommand(Intent intent, int flags, int startId) {
+                  if (intent != null && "stop".equals(intent.getAction())) {
+                      AudioPlayer.stop();
+                      stopSelf();
+                      return START_NOT_STICKY;
+                  }
+                  Notification.Builder b;
+                  if (Build.VERSION.SDK_INT >= 26) {
+                      getSystemService(NotificationManager.class).createNotificationChannel(
+                              new NotificationChannel("audio", "الصوتية", NotificationManager.IMPORTANCE_LOW));
+                      b = new Notification.Builder(this, "audio");
+                  } else b = new Notification.Builder(this);
+                  PendingIntent show = PendingIntent.getActivity(this, 0,
+                          new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+                  PendingIntent off = PendingIntent.getService(this, 1,
+                          new Intent(this, PlayService.class).setAction("stop"), PendingIntent.FLAG_IMMUTABLE);
+                  String name = intent == null ? "" : intent.getStringExtra("name");
+                  Notification n = b.setSmallIcon(R.drawable.i_audio).setContentTitle(name)
+                          .setContentText("الصوتية تشتغل").setContentIntent(show)
+                          .addAction(R.drawable.i_exit, "إطفاء", off).setOngoing(true).build();
+                  if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+                  else startForeground(1, n);
+                  return START_NOT_STICKY;
+              }
+
+              @Override
+              public IBinder onBind(Intent intent) { return null; }
           }
           EOF
       - run: gradle assembleDebug --no-daemon
