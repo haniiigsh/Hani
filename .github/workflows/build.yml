@@ -408,9 +408,11 @@ jobs:
 
                   LinearLayout root = column();
                   root.setFitsSystemWindows(true);
-                  root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, dark
+                  GradientDrawable sky = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, dark
                       ? new int[]{Color.parseColor("#" + pref("bgDark", "3D1466")), Color.BLACK}
-                      : new int[]{Color.parseColor("#" + pref("bgLight", "F2F2F5")), Color.parseColor("#" + pref("bgLight", "F2F2F5"))}));
+                      : new int[]{Color.parseColor("#" + pref("bgLight", "F2F2F5")), Color.parseColor("#" + pref("bgLight", "F2F2F5"))});
+                  root.setBackground(pref("stars", "on").equals("on")
+                      ? new LayerDrawable(new Drawable[]{sky, new Stars()}) : sky);
                   status = new TextView(this);
               status.setText(host);
               status.setOnClickListener(v -> manual(host));
@@ -421,12 +423,12 @@ jobs:
                   root.addView(page, new LinearLayout.LayoutParams(-1, 0, 1));
 
                   LinearLayout bar = new LinearLayout(this);
-                  String[] names = {"الريموت", "البوصلة", "صوتيات", "المباريات", "الإعدادات", "الرسيفر"};
-                  int[] tabIcons = {R.drawable.i_remote, R.drawable.i_compass, R.drawable.i_audio, R.drawable.i_epg, R.drawable.i_settings, R.drawable.i_search};
-                  for (int i = 0; i < 6; i++) {
+                  String[] names = {"الريموت", "البوصلة", "صوتيات", "الإعدادات", "الرسيفر"};
+                  int[] tabIcons = {R.drawable.i_remote, R.drawable.i_compass, R.drawable.i_audio, R.drawable.i_settings, R.drawable.i_search};
+                  for (int i = 0; i < 5; i++) {
                       final int n = i;
                       Button b = button(names[i], "00000000", () -> {
-                          if (n == 5) scan(); else show(n);
+                          if (n == 4) scan(); else show(n);
                       });
                       b.setTextSize(10);
                       b.setPadding(0, dp(6), 0, 0);
@@ -482,8 +484,7 @@ jobs:
                   if (n == 0) remote(box);
                   else if (n == 1) compass(box);
                   else if (n == 2) files(box);
-                  else if (n == 3) matches(box);
-                  else settings(box);
+                                    else settings(box);
               }
 
               private String accent() {
@@ -524,223 +525,54 @@ jobs:
                   row(box, views);
               }
 
-              // ---------- matches ----------
-              private List<String> matchList() {
-                  List<String> all = new ArrayList<>(Arrays.asList(pref("matches", "").split("\n")));
+              // ---------- saved receivers ----------
+              private List<String> receiverList() {
+                  List<String> all = new ArrayList<>(Arrays.asList(pref("receivers", "").split("\n")));
                   all.remove("");
-                  Collections.sort(all);
+                  String current = pref("ip", "");
+                  if (!current.isEmpty() && !all.contains(current)) all.add(current);
                   return all;
               }
 
-              private final String[] satNames = {"نايل سات 7W", "عرب سات بدر 26E", "سهيل سات 25.5E", "ياه سات 52.5E", "تركسات 42E", "هوتبيرد 13E", "أسترا 19.2E"};
-              private List<String[]> today;
-              private String todayNote = "";
-              private boolean loading;
-
-              private void matches(LinearLayout box) {
-                  box.addView(action("🔄 تحديث", () -> { today = null; show(3); }), -1, dp(46));
-                  box.addView(action("➕ إضافة مباراة", this::addMatch), -1, dp(46));
-                  for (String m : matchList()) {
-                      String[] f = m.split("\t", -1);
-                      if (f.length < 3) continue;
-                      box.addView(action(f[1] + "\n" + f[0] + "  📺 " + f[2], () -> matchMenu(f[1], m)), -1, dp(72));
+              private void receivers(LinearLayout box) {
+                  label(box, "📡 الرسيفرات المحفوظة");
+                  List<String> all = receiverList();
+                  if (all.isEmpty()) label(box, "ماكو رسيفر محفوظ بعد");
+                  for (String ip : all) {
+                      String name = pref("name:" + ip, "");
+                      String mark = ip.equals(pref("ip", "")) ? "✓ " : "";
+                      box.addView(action(mark + (name.isEmpty() ? "رسيفر" : name) + "  " + ip, () -> receiverMenu(ip)), -1, dp(52));
                   }
-                  if (today == null) {
-                      label(box, "جاري التحميل...");
-                      loadToday();
-                      return;
-                  }
-                  if (today.isEmpty()) label(box, todayNote);
-                  String league = "";
-                  for (String[] t : today) {
-                      if (!t[2].equals(league)) {
-                          league = t[2];
-                          TextView h = label(box, "🏆 " + league);
-                          h.setTextSize(17);
-                          h.setTextColor(0xFFFFC94D);
-                      }
-                      matchCard(box, t);
-                  }
+                  row(box, action("➕ إضافة", () -> manual("")), action("🔍 بحث", this::scan));
               }
 
-              private final Map<String, Bitmap> crests = new ConcurrentHashMap<>();
-
-              private void crest(LinearLayout parent, String url) {
-                  ImageView v = new ImageView(this);
-                  parent.addView(v, dp(36), dp(36));
-                  Bitmap have = crests.get(url);
-                  if (have != null) v.setImageBitmap(have);
-                  else if (!url.isEmpty()) new Thread(() -> {
-                      try (InputStream in = new URL(url).openStream()) {
-                          Bitmap b = BitmapFactory.decodeStream(in);
-                          if (b == null) return;
-                          Bitmap small = Bitmap.createScaledBitmap(b, dp(36), dp(36), true);
-                          crests.put(url, small);
-                          runOnUiThread(() -> v.setImageBitmap(small));
-                      } catch (Exception ignored) { }
-                  }).start();
-              }
-
-              private void matchCard(LinearLayout box, String[] t) {
-                  LinearLayout card = new LinearLayout(this);
-                  card.setGravity(Gravity.CENTER_VERTICAL);
-                  card.setPadding(dp(10), dp(8), dp(10), dp(8));
-                  GradientDrawable g = new GradientDrawable();
-                  g.setColor(Color.parseColor("#" + keyColor()));
-                  g.setCornerRadius(dp(16));
-                  card.setBackground(g);
-                  crest(card, t[5]);
-                  TextView text = new TextView(this);
-                  String tv = pref("m:" + t[1] + "tv", "");
-                  text.setText(t[3] + "\n" + t[0] + "\n" + t[4] + (tv.isEmpty() ? "" : "\n📺 " + tv));
-                  text.setGravity(Gravity.CENTER);
-                  card.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
-                  crest(card, t[6]);
-                  card.setOnClickListener(v -> matchMenu(t[1], null));
-                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-                  lp.setMargins(0, dp(4), 0, dp(4));
-                  box.addView(card, lp);
-              }
-
-              private void loadToday() {
-                  if (loading) return;
-                  loading = true;
-                  new Thread(() -> {
-                      List<String[]> out = new ArrayList<>();
-                      String note = "ماكو مباريات اليوم";
-                      try {
-                          java.text.SimpleDateFormat utc = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm'Z'", Locale.US);
-                          utc.setTimeZone(TimeZone.getTimeZone("UTC"));
-                          java.text.SimpleDateFormat day = new java.text.SimpleDateFormat("yyyyMMdd", Locale.US);
-                          java.text.SimpleDateFormat hour = new java.text.SimpleDateFormat("HH:mm", Locale.US);
-                          String now = day.format(new Date());
-                          Set<String> seen = new HashSet<>();
-                          for (int off = -1; off <= 1; off++) {
-                              Calendar c = Calendar.getInstance();
-                              c.add(Calendar.DATE, off);
-                              URLConnection u = new URL("https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard?limit=300&dates=" + day.format(c.getTime())).openConnection();
-                              u.setConnectTimeout(8000);
-                              u.setReadTimeout(8000);
-                              StringBuilder text = new StringBuilder();
-                              try (BufferedReader in = new BufferedReader(new InputStreamReader(u.getInputStream(), "UTF-8"))) {
-                                  String line;
-                                  while ((line = in.readLine()) != null) text.append(line);
-                              }
-                              org.json.JSONObject root = new org.json.JSONObject(text.toString());
-                org.json.JSONArray events = root.getJSONArray("events");
-                              for (int i = 0; i < events.length(); i++) {
-                                  org.json.JSONObject ev = events.getJSONObject(i);
-                                  Date at = utc.parse(ev.getString("date"));
-                                  if (!day.format(at).equals(now) || !seen.add(ev.getString("id"))) continue;
-                                  org.json.JSONArray teams = ev.getJSONArray("competitions").getJSONObject(0).getJSONArray("competitors");
-                                  if (teams.length() < 2) continue;
-                                  org.json.JSONObject h = teams.getJSONObject(0).getJSONObject("team"), w = teams.getJSONObject(1).getJSONObject("team");
-                    String uid = ev.optString("uid"), id = uid.replaceAll(".*~l:(\\d+).*", "$1");
-                    org.json.JSONObject season = ev.optJSONObject("season");
-                    String league = season == null ? "" : season.optString("slug").replaceAll("^[0-9-]+", "").replace('-', ' ');
-                    org.json.JSONArray leagues = root.optJSONArray("leagues");
-                    for (int k = 0; leagues != null && k < leagues.length(); k++)
-                        if (leagues.getJSONObject(k).optString("id").equals(id)) league = leagues.getJSONObject(k).optString("name", league);
-                    if (league.isEmpty()) league = "مباريات أخرى";
-                    String home = h.getString("displayName"), away = w.getString("displayName");
-                    out.add(new String[]{hour.format(at), home + " - " + away, league, home, away, h.optString("logo"), w.optString("logo")});
-                              }
-                          }
-                          Collections.sort(out, (x, y) -> x[2].equals(y[2]) ? x[0].compareTo(y[0]) : x[2].compareTo(y[2]));
-                      } catch (Exception e) {
-                          note = "ما كدرت أنزل المباريات، تأكد من النت واضغط تحديث";
-                      }
-                      String n = note;
-                      runOnUiThread(() -> {
-                          loading = false;
-                          todayNote = n;
-                          today = out;
-                          if (tab == 3) show(3);
-                      });
-                  }).start();
-              }
-
-              private void matchMenu(String teams, String saved) {
-                  String k = "m:" + teams;
-                  String tv = pref(k + "tv", ""), anis = pref(k + "anis.m3u", ""), fox = pref(k + "fox.m3u", "");
-                  String[] items = {
-                      "📺 القناة الناقلة: " + (tv.isEmpty() ? "حددها" : tv),
-                      anis.isEmpty() ? "🎧 أنيس: حدد الصوتية" : "▶ " + anis,
-                      fox.isEmpty() ? "🎧 فوكس: حدد الصوتية" : "▶ " + fox,
-                      "✏ تغيير صوتية أنيس", "✏ تغيير صوتية فوكس",
-                      saved == null ? "إغلاق" : "🗑 حذف"};
-                  new AlertDialog.Builder(this).setTitle(teams).setItems(items, (d, i) -> {
-                      if (i == 0) {
-                          EditText e = new EditText(this);
-                          e.setText(tv);
-                          new AlertDialog.Builder(this).setTitle("القناة الناقلة").setView(e)
-                              .setPositiveButton("حفظ", (x, w) -> { save(k + "tv", e.getText().toString().trim()); show(3); }).show();
-                      } else if (i == 1) stream(k, "anis.m3u", anis);
-                      else if (i == 2) stream(k, "fox.m3u", fox);
-                      else if (i == 3) stream(k, "anis.m3u", "");
-                      else if (i == 4) stream(k, "fox.m3u", "");
-                      else if (saved != null) {
-                          List<String> left = matchList();
-                          left.remove(saved);
-                          save("matches", String.join("\n", left));
-                          show(3);
-                      }
-                  }).show();
-              }
-
-              // plays the chosen stream for a match, or asks which one carries it
-              private void stream(String k, String asset, String name) {
-                  if (asset.equals("anis.m3u") && pref("token:" + asset, "").isEmpty()) {
-                      askToken(asset, () -> {
-                          if (!pref("token:" + asset, "").isEmpty()) stream(k, asset, name);
-                      });
-                      return;
-                  }
-                  try {
-                      List<AudioPlayer.Item> list = withToken(AudioPlayer.parse(getAssets().open(asset)), pref("token:" + asset, ""));
-                      String[] names = new String[list.size()];
-                      for (int i = 0; i < names.length; i++) {
-                          names[i] = list.get(i).name;
-                          if (names[i].equals(name)) {
-                              audio.play(list.get(i));
-                              return;
-                          }
-                      }
-                      new AlertDialog.Builder(this).setTitle("يا صوتية تنقل المباراة؟").setItems(names, (d, i) -> {
-                          save(k + asset, names[i]);
-                          audio.play(list.get(i));
+              private void receiverMenu(String ip) {
+                  new AlertDialog.Builder(this).setTitle(ip)
+                      .setItems(new String[]{"اتصال", "تعديل الاسم", "حذف"}, (d, i) -> {
+                          if (i == 0) use(ip);
+                          else if (i == 1) manual(ip);
+                          else forget(ip);
                       }).show();
-                  } catch (IOException e) {
-                      toast("ما كدرت أقرأ القائمة");
-                  }
               }
 
-              private void addMatch() {
-                  Calendar when = Calendar.getInstance();
-                  new DatePickerDialog(this, (dv, y, mo, day) ->
-                      new TimePickerDialog(this, (tv, h, min) -> {
-                          LinearLayout form = column();
-                          EditText teams = new EditText(this), channel = new EditText(this);
-                          teams.setHint("الفريقين");
-                          channel.setHint("القناة الناقلة");
-                          form.addView(teams);
-                          form.addView(channel);
-                          String at = String.format(Locale.US, "%04d-%02d-%02d  %02d:%02d", y, mo + 1, day, h, min);
-                          new AlertDialog.Builder(this).setTitle(at).setView(form)
-                              .setPositiveButton("حفظ", (d, w) -> {
-                                  String t = teams.getText().toString().replaceAll("\\s+", " ").trim();
-                                  if (t.isEmpty()) return;
-                                  List<String> all = matchList();
-                                  all.add(at + "\t" + t + "\t" + channel.getText().toString().replaceAll("\\s+", " ").trim());
-                                  save("matches", String.join("\n", all));
-                                  if (tab == 3) show(3);
-                              })
-                              .setNegativeButton("إلغاء", null).show();
-                      }, when.get(Calendar.HOUR_OF_DAY), 0, true).show(),
-                      when.get(Calendar.YEAR), when.get(Calendar.MONTH), when.get(Calendar.DAY_OF_MONTH)).show();
+              private void forget(String ip) {
+                  List<String> all = receiverList();
+                  all.remove(ip);
+                  save("receivers", String.join("\n", all));
+                  if (ip.equals(pref("ip", ""))) {
+                      save("ip", "");
+                      io.execute(() -> {
+                          close();
+                          host = "";
+                          runOnUiThread(() -> status.setText("اختار رسيفر"));
+                      });
+                  }
+                  show(3);
               }
 
               private void settings(LinearLayout box) {
+                  receivers(box);
+                  choices(box, "خلفية النجوم", "stars", "on", new String[]{"مفعلة", "مطفية"}, new String[]{"on", "off"});
                   box.addView(action(dark ? "☀ الوضع الفاتح" : "🌙 الوضع الداكن", () -> {
                       getPreferences(MODE_PRIVATE).edit().putBoolean("dark", !dark).apply();
                       recreate();
@@ -1212,7 +1044,11 @@ jobs:
               }
 
               private void use(String ip) {
-                  getPreferences(MODE_PRIVATE).edit().putString("ip", ip).apply();
+                  List<String> all = receiverList();
+                  if (!all.contains(ip)) all.add(ip);
+                  save("receivers", String.join("\n", all));
+                  save("ip", ip);
+                  if (tab == 3) show(3);
                   io.execute(() -> {
                       close();
                       host = ip;
@@ -1335,6 +1171,39 @@ jobs:
 
               @Override
               public void onAccuracyChanged(Sensor s, int a) { }
+
+              // faint stars drawn over the background colour
+              private class Stars extends Drawable {
+                  private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+                  @Override
+                  public void draw(Canvas c) {
+                      Random r = new Random(7); // same seed, so the stars stay in place
+                      float w = getBounds().width(), h = getBounds().height();
+                      float d = getResources().getDisplayMetrics().density;
+                      for (int i = 0; i < 130; i++) {
+                          float x = r.nextFloat() * w, y = r.nextFloat() * h;
+                          boolean big = i % 18 == 0;
+                          int alpha = 40 + r.nextInt(100);
+                          p.setColor(dark ? Color.WHITE : 0xFF3F4A7A);
+                          p.setAlpha(big ? alpha / 4 : alpha);
+                          c.drawCircle(x, y, (big ? 3.2f : 0.5f + r.nextFloat()) * d, p);
+                          if (big) {
+                              p.setAlpha(alpha + 60);
+                              c.drawCircle(x, y, 1.2f * d, p);
+                          }
+                      }
+                  }
+
+                  @Override
+                  public void setAlpha(int a) { }
+
+                  @Override
+                  public void setColorFilter(ColorFilter f) { }
+
+                  @Override
+                  public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+              }
 
               private class Dial extends View {
                   private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
