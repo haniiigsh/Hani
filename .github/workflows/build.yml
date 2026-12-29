@@ -1,7 +1,5 @@
 name: Build APK
-on:
-  push:
-  workflow_dispatch:
+on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -19,7 +17,6 @@ jobs:
           cat > settings.gradle <<'EOF'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
           dependencyResolutionManagement { repositories { google(); mavenCentral() } }
-          rootProject.name = "SatRemote"
           include ':app'
           EOF
           cat > app/build.gradle <<'EOF'
@@ -31,8 +28,8 @@ jobs:
                   applicationId 'com.my.satremote'
                   minSdk 23
                   targetSdk 35
-                  versionCode 1
-                  versionName '0.1'
+                  versionCode 2
+                  versionName '0.2'
               }
           }
           EOF
@@ -55,67 +52,135 @@ jobs:
 
           import android.app.Activity;
           import android.os.Bundle;
-          import android.text.InputType;
+          import android.view.View;
           import android.widget.*;
-          import java.net.InetSocketAddress;
-          import java.net.Socket;
+          import java.io.*;
+          import java.net.*;
+          import java.util.Locale;
+          import java.util.concurrent.*;
+          import java.util.zip.InflaterInputStream;
 
           public class MainActivity extends Activity {
+              private final ScheduledExecutorService io = Executors.newSingleThreadScheduledExecutor();
+              private Socket socket;
+              private TextView result;
+              private LinearLayout box;
+
               @Override
               protected void onCreate(Bundle state) {
                   super.onCreate(state);
-                  LinearLayout box = new LinearLayout(this);
+                  box = new LinearLayout(this);
                   box.setOrientation(LinearLayout.VERTICAL);
                   box.setPadding(48, 96, 48, 48);
-                  box.setFitsSystemWindows(true);
 
                   EditText ip = new EditText(this);
-                  ip.setHint("IP الرسيفر مثل 192.168.1.5");
-                  ip.setInputType(InputType.TYPE_CLASS_PHONE);
-                  Button scan = new Button(this);
-                  scan.setText("فحص");
-                  TextView result = new TextView(this);
-                  result.setTextSize(22);
-
+                  ip.setHint("IP الرسيفر");
+                  ip.setText(getPreferences(MODE_PRIVATE).getString("ip", ""));
                   box.addView(ip);
-                  box.addView(scan);
-                  box.addView(result);
-                  setContentView(box);
-
-                  scan.setOnClickListener(v -> {
+                  add("اتصال", v -> {
                       String host = ip.getText().toString().trim();
-                      if (host.isEmpty()) {
-                          result.setText("اكتب IP الرسيفر أولاً");
-                          return;
+                      getPreferences(MODE_PRIVATE).edit().putString("ip", host).apply();
+                      run(() -> connect(host));
+                  });
+                  add("فوق", v -> key("1"));
+                  add("تحت", v -> key("2"));
+
+                  EditText number = new EditText(this);
+                  number.setHint("رقم زر للتجربة مثل 3");
+                  number.setInputType(2);
+                  box.addView(number);
+                  add("جرب الرقم", v -> key(number.getText().toString().trim()));
+                  add("قراءة الإشارة", v -> run(() -> send("{\"request\":\"403\"}")));
+
+                  result = new TextView(this);
+                  result.setTextSize(18);
+                  result.setTextIsSelectable(true);
+                  box.addView(result);
+                  ScrollView scroll = new ScrollView(this);
+                  scroll.addView(box);
+                  setContentView(scroll);
+
+                  io.scheduleWithFixedDelay(() -> {
+                      try {
+                          if (socket != null) send("{\"request\":\"26\"}");
+                      } catch (Exception e) {
+                          close();
                       }
-                      scan.setEnabled(false);
-                      result.setText("جاري الفحص...");
-                      new Thread(() -> {
-                          StringBuilder out = new StringBuilder();
-                          for (int port : new int[]{20000, 20001}) {
-                              out.append("المنفذ ").append(port)
-                                 .append(isOpen(host, port) ? ": مفتوح ✅\n" : ": مغلق ❌\n");
-                          }
-                          runOnUiThread(() -> {
-                              result.setText(out.toString());
-                              scan.setEnabled(true);
-                          });
-                      }).start();
+                  }, 10, 10, TimeUnit.SECONDS);
+              }
+
+              private void add(String text, View.OnClickListener action) {
+                  Button b = new Button(this);
+                  b.setText(text);
+                  b.setOnClickListener(action);
+                  box.addView(b);
+              }
+
+              private void key(String value) {
+                  run(() -> "انرسل " + value + "\n" + send(
+                      "{\"request\":\"1040\",\"array\":[{\"KeyValue\":\"" + value + "\"}]}"));
+              }
+
+              private void run(Callable<String> task) {
+                  result.setText("انتظر...");
+                  io.execute(() -> {
+                      String message;
+                      try {
+                          message = task.call();
+                      } catch (Exception e) {
+                          message = "خطأ: " + e.getMessage();
+                      }
+                      final String shown = message;
+                      runOnUiThread(() -> result.setText(shown));
                   });
               }
 
-              private boolean isOpen(String host, int port) {
-                  try (Socket s = new Socket()) {
-                      s.connect(new InetSocketAddress(host, port), 2000);
-                      return true;
-                  } catch (Exception e) {
-                      return false;
-                  }
+              private String connect(String host) throws Exception {
+                  close();
+                  Socket s = new Socket();
+                  s.connect(new InetSocketAddress(host, 20000), 3000);
+                  s.setSoTimeout(600);
+                  socket = s;
+                  return "متصل\n" + send("<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><Command request=\"998\" />");
               }
-          }
-          EOF
-      - run: gradle assembleDebug --no-daemon
-      - uses: actions/upload-artifact@v4
-        with:
-          name: SatRemote
-          path: app/build/outputs/apk/debug/app-debug.apk
+
+              private String send(String body) throws Exception {
+                  if (socket == null) throw new IOException("اضغط اتصال أولاً");
+                  byte[] data = body.getBytes("UTF-8");
+                  ByteArrayOutputStream out = new ByteArrayOutputStream();
+                  out.write(String.format(Locale.US, "Start%07dEnd", data.length).getBytes("UTF-8"));
+                  out.write(data);
+                  socket.getOutputStream().write(out.toByteArray());
+
+                  ByteArrayOutputStream in = new ByteArrayOutputStream();
+                  byte[] part = new byte[4096];
+                  long end = System.currentTimeMillis() + 3000;
+                  try {
+                      while (System.currentTimeMillis() < end) {
+                          int n = socket.getInputStream().read(part);
+                          if (n < 0) {
+                              close();
+                              break;
+                          }
+                          in.write(part, 0, n);
+                      }
+                  } catch (SocketTimeoutException done) {
+                  }
+                  return decode(in.toByteArray());
+              }
+
+              private String decode(byte[] b) {
+                  for (int i = 0; i + 1 < b.length; i++) {
+                      if (b[i] != 0x78) continue;
+                      try {
+                          InflaterInputStream z = new InflaterInputStream(
+                              new ByteArrayInputStream(b, i, b.length - i));
+                          ByteArrayOutputStream text = new ByteArrayOutputStream();
+                          byte[] part = new byte[4096];
+                          int n;
+                          while ((n = z.read(part)) > 0) text.write(part, 0, n);
+                          if (text.size() > 0) return text.toString("UTF-8");
+                      } catch (IOException ignored) {
+                      }
+                  }
+                  return "وصل " +
