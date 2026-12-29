@@ -151,5 +151,89 @@ jobs:
               }
 
               private int dp(int value) {
-                  return Math
-          
+                                    return Math.round(value * getResources().getDisplayMetrics().density);
+              }
+
+              private Button button(String spec) {
+                  String[] p = spec.split(":");
+                  Button b = new Button(this);
+                  b.setText(p[0]);
+                  b.setAllCaps(false);
+                  b.setTextSize(p[0].equals("●") ? 24 : 18);
+                  b.setTextColor(Color.WHITE);
+                  GradientDrawable shape = new GradientDrawable();
+                  shape.setColor(Color.parseColor("#" + (p.length > 2 ? p[2] : "2C2F38")));
+                  shape.setCornerRadius(dp(18));
+                  b.setBackground(new InsetDrawable(new RippleDrawable(
+                      ColorStateList.valueOf(0x55FFFFFF), shape, null), dp(4)));
+                  b.setStateListAnimator(null);
+                  b.setOnClickListener(v -> {
+                      v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                      press("{\"request\":\"1040\",\"array\":[{\"KeyValue\":\"" + p[1] + "\"}]}", "متصل ✓");
+                  });
+                  return b;
+              }
+
+              private void press(String body, String ok) {
+                  io.execute(() -> {
+                      String message;
+                      try {
+                          try {
+                              write(body);
+                          } catch (IOException e) {
+                              close();
+                              write(body);
+                          }
+                          message = ok;
+                      } catch (Exception e) {
+                          close();
+                          message = "ماكو اتصال، تأكد من الـIP";
+                      }
+                      final String shown = message;
+                      runOnUiThread(() -> status.setText(shown));
+                  });
+              }
+
+              private void write(String body) throws IOException {
+                  if (socket == null) {
+                      Socket s = new Socket();
+                      s.connect(new InetSocketAddress(host, 20000), 3000);
+                      socket = s;
+                      frame("<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><Command request=\"998\" />");
+                  }
+                  InputStream in = socket.getInputStream();
+                  byte[] junk = new byte[4096];
+                  while (in.available() > 0 && in.read(junk) > 0) {
+                  }
+                  frame(body);
+              }
+
+              private void frame(String body) throws IOException {
+                  byte[] data = body.getBytes("UTF-8");
+                  ByteArrayOutputStream out = new ByteArrayOutputStream();
+                  out.write(String.format(Locale.US, "Start%07dEnd", data.length).getBytes("UTF-8"));
+                  out.write(data);
+                  socket.getOutputStream().write(out.toByteArray());
+              }
+
+              private void close() {
+                  try {
+                      if (socket != null) socket.close();
+                  } catch (IOException ignored) {
+                  }
+                  socket = null;
+              }
+
+              @Override
+              protected void onDestroy() {
+                  io.shutdownNow();
+                  close();
+                  super.onDestroy();
+              }
+          }
+          EOF
+      - run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SatRemote
+          path: app/build/outputs/apk/debug/app-debug.apk
