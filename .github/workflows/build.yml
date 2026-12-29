@@ -114,8 +114,11 @@ jobs:
                   number.setInputType(2);
                   box.addView(number);
                   add("جرب الرقم", v -> key(number.getText().toString().trim()));
-                  add("قراءة الإشارة", v -> run(() -> send("{\"request\":\"403\"}")));
-          
+                                      add("قراءة الإشارة", v -> {
+                      String n = number.getText().toString().trim();
+                      run(() -> send("{\"request\":\"403\",\"TPIndex\":\""
+                          + (n.isEmpty() ? "0" : n) + "\",\"SatIndex\":\"1\"}"));
+                  });       
                   add("جرب طلب", v -> {
                       String n = number.getText().toString().trim();
                       run(() -> send("{\"request\":\"" + n + "\"}"));
