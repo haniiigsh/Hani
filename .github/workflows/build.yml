@@ -30,8 +30,8 @@ jobs:
                   applicationId 'com.my.satremote'
                   minSdk 23
                   targetSdk 35
-                  versionCode 13
-                  versionName '1.1'
+                  versionCode 15
+                  versionName '1.3'
               }
           }
           dependencies {
@@ -43,12 +43,11 @@ jobs:
           <vector xmlns:android="http://schemas.android.com/apk/res/android"
               android:width="108dp" android:height="108dp"
               android:viewportWidth="108" android:viewportHeight="108">
-              <path android:fillColor="#1565C0" android:pathData="M0,0h108v108h-108z"/>
-              <path android:fillColor="#FFFFFF" android:pathData="M28,40 A30,30 0 0,0 70,82 Z"/>
-              <path android:fillColor="#FFFFFF" android:pathData="M44,76 L36,92 L62,92 Z"/>
-              <path android:strokeColor="#FFFFFF" android:strokeWidth="5" android:pathData="M49,61 L68,42"/>
-              <path android:strokeColor="#FFC107" android:strokeWidth="5" android:pathData="M66,28 A14,14 0 0,1 80,42"/>
-              <path android:strokeColor="#FFC107" android:strokeWidth="5" android:pathData="M66,16 A26,26 0 0,1 92,42"/>
+              <path android:fillColor="#000000" android:pathData="M0,0h108v108h-108z"/>
+              <path android:fillColor="#4A148C" android:pathData="M54,8a46,46 0 1,0 0.1,0z"/>
+              <path android:strokeColor="#FFC94D" android:strokeWidth="5" android:strokeLineCap="round" android:pathData="M36,45a18,18 0 1,1 36,0"/>
+              <path android:strokeColor="#FFC94D" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="M27,45a27,27 0 0,1 54,0"/>
+              <path android:fillColor="#FFFFFF" android:pathData="M48,45a6,6 0 0,1 12,0v19l14,3q7,2 6,9l-3,16h-25l-16,-19q-2,-7 6,-6l6,5z"/>
           </vector>
           EOF
           cat > app/src/main/res/drawable/i_power.xml <<'EOF'
@@ -332,7 +331,7 @@ jobs:
               <uses-permission android:name="android.permission.RECORD_AUDIO"/>
               <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
               <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
-              <application android:label="Sat Remote" android:icon="@drawable/icon" android:usesCleartextTraffic="true"
+              <application android:label="ضغطة" android:icon="@drawable/icon" android:usesCleartextTraffic="true"
                   android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
                   <activity android:name=".MainActivity" android:exported="true">
                       <intent-filter>
@@ -409,7 +408,9 @@ jobs:
 
                   LinearLayout root = column();
                   root.setFitsSystemWindows(true);
-                  root.setBackgroundColor(Color.parseColor("#" + pref(dark ? "bgDark" : "bgLight", dark ? "101114" : "F2F2F5")));
+                  root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, dark
+                      ? new int[]{Color.parseColor("#" + pref("bgDark", "3D1466")), Color.BLACK}
+                      : new int[]{Color.parseColor("#" + pref("bgLight", "F2F2F5")), Color.parseColor("#" + pref("bgLight", "F2F2F5"))}));
                   status = new TextView(this);
               status.setText(host);
               status.setOnClickListener(v -> manual(host));
@@ -524,25 +525,116 @@ jobs:
                   return all;
               }
 
+              private final String[] satNames = {"نايل سات 7W", "عرب سات بدر 26E", "سهيل سات 25.5E", "ياه سات 52.5E", "تركسات 42E", "هوتبيرد 13E", "أسترا 19.2E"};
+              private List<String[]> today;
+              private String todayNote = "";
+              private boolean loading;
+
               private void matches(LinearLayout box) {
+                  row(box, action("🛰 أقماري", this::pickSats), action("🔄 تحديث", () -> { today = null; show(3); }));
                   box.addView(action("➕ إضافة مباراة", this::addMatch), -1, dp(52));
                   List<String> all = matchList();
-                  if (all.isEmpty()) label(box, "ماكو مباريات بعد");
+                  if (!all.isEmpty()) label(box, "مبارياتي");
                   for (String m : all) {
                       String[] f = m.split("\t", -1);
                       if (f.length < 3) continue;
-                      Button b = action(f[1] + "\n" + f[0] + "\n📺 " + f[2], () -> new AlertDialog.Builder(this)
-                          .setMessage("تحذف " + f[1] + "؟")
-                          .setPositiveButton("حذف", (d, w) -> {
-                              List<String> left = matchList();
-                              left.remove(m);
-                              save("matches", String.join("\n", left));
-                              show(3);
-                          })
-                          .setNegativeButton("لا", null).show());
-                      box.addView(b, -1, dp(96));
+                      box.addView(action(f[1] + "\n" + f[0] + "\n📺 " + f[2], () -> matchMenu(f[1], m)), -1, dp(96));
                   }
+                  label(box, "مباريات اليوم");
+                  if (today == null) {
+                      label(box, "جاري التحميل...");
+                      loadToday();
+                      return;
+                  }
+                  if (today.isEmpty()) label(box, todayNote);
+                  for (String[] t : today)
+                      box.addView(action(t[0] + "   " + t[1], () -> matchMenu(t[1], null)), -1, dp(72));
               }
+
+              private void loadToday() {
+                  if (loading) return;
+                  loading = true;
+                  new Thread(() -> {
+                      List<String[]> out = new ArrayList<>();
+                      String note = "ماكو مباريات اليوم";
+                      try {
+                          java.text.SimpleDateFormat utc = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm'Z'", Locale.US);
+                          utc.setTimeZone(TimeZone.getTimeZone("UTC"));
+                          java.text.SimpleDateFormat day = new java.text.SimpleDateFormat("yyyyMMdd", Locale.US);
+                          java.text.SimpleDateFormat hour = new java.text.SimpleDateFormat("HH:mm", Locale.US);
+                          String now = day.format(new Date());
+                          Set<String> seen = new HashSet<>();
+                          for (int off = -1; off <= 1; off++) {
+                              Calendar c = Calendar.getInstance();
+                              c.add(Calendar.DATE, off);
+                              URLConnection u = new URL("https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard?limit=300&dates=" + day.format(c.getTime())).openConnection();
+                              u.setConnectTimeout(8000);
+                              u.setReadTimeout(8000);
+                              StringBuilder text = new StringBuilder();
+                              try (BufferedReader in = new BufferedReader(new InputStreamReader(u.getInputStream(), "UTF-8"))) {
+                                  String line;
+                                  while ((line = in.readLine()) != null) text.append(line);
+                              }
+                              org.json.JSONArray events = new org.json.JSONObject(text.toString()).getJSONArray("events");
+                              for (int i = 0; i < events.length(); i++) {
+                                  org.json.JSONObject ev = events.getJSONObject(i);
+                                  Date at = utc.parse(ev.getString("date"));
+                                  if (!day.format(at).equals(now) || !seen.add(ev.getString("id"))) continue;
+                                  org.json.JSONArray teams = ev.getJSONArray("competitions").getJSONObject(0).getJSONArray("competitors");
+                                  if (teams.length() < 2) continue;
+                                  out.add(new String[]{hour.format(at), teams.getJSONObject(0).getJSONObject("team").getString("displayName")
+                                          + " - " + teams.getJSONObject(1).getJSONObject("team").getString("displayName")});
+                              }
+                          }
+                          Collections.sort(out, (x, y) -> x[0].compareTo(y[0]));
+                      } catch (Exception e) {
+                          note = "ما كدرت أنزل المباريات، تأكد من النت واضغط تحديث";
+                      }
+                      String n = note;
+                      runOnUiThread(() -> {
+                          loading = false;
+                          todayNote = n;
+                          today = out;
+                          if (tab == 3) show(3);
+                      });
+                  }).start();
+              }
+
+              private void pickSats() {
+                  String mine = pref("sats", satNames[0]);
+                  boolean[] on = new boolean[satNames.length];
+                  for (int i = 0; i < on.length; i++) on[i] = mine.contains(satNames[i]);
+                  new AlertDialog.Builder(this).setTitle("أقماري")
+                      .setMultiChoiceItems(satNames, on, (d, i, c) -> on[i] = c)
+                      .setPositiveButton("حفظ", (d, w) -> {
+                          List<String> picked = new ArrayList<>();
+                          for (int i = 0; i < on.length; i++) if (on[i]) picked.add(satNames[i]);
+                          save("sats", String.join(" ", picked));
+                      }).show();
+              }
+
+              private void matchMenu(String teams, String saved) {
+                  String[] items = {"📺 دوّر القنوات الناقلة", "🎧 صوتية أنيس", "🎧 صوتية فوكس", saved == null ? "إغلاق" : "🗑 حذف"};
+                  new AlertDialog.Builder(this).setTitle(teams).setItems(items, (d, i) -> {
+                      if (i == 0) {
+                          String q = "القنوات الناقلة " + teams + " اليوم " + pref("sats", satNames[0]);
+                          try {
+                              startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                                      android.net.Uri.parse("https://www.google.com/search?q=" + android.net.Uri.encode(q))));
+                          } catch (Exception e) {
+                              toast("ماكو متصفح");
+                          }
+                      } else if (i == 1) bundled("anis.m3u", "أنيس FM");
+                      else if (i == 2) bundled("fox.m3u", "فوكس FM");
+                      else if (saved != null) {
+                          List<String> left = matchList();
+                          left.remove(saved);
+                          save("matches", String.join("\n", left));
+                          show(3);
+                      }
+                  }).show();
+              }
+
 
               private void addMatch() {
                   Calendar when = Calendar.getInstance();
@@ -583,7 +675,7 @@ jobs:
                           : new String[]{"FFFFFF", "E3F2FD", "E8F5E9", "FFF3E0", "F3E5F5", "FFEBEE", "E0F7FA", "FFFDE7", "ECEFF1", "D7CCC8",
                              "BBDEFB", "F8BBD0", "C8E6C9", "FFE0B2", "E1BEE7"});
                   swatches(box, "لون الخلفية", dark ? "bgDark" : "bgLight", dark
-                          ? new String[]{"101114", "000000", "0D1B2A", "1B1020", "0F1A14",
+                          ? new String[]{"3D1466", "000000", "0D1B2A", "1B1020", "0F1A14",
                              "1A0F0F", "12172B", "1C1A10", "082024", "20222A"}
                           : new String[]{"F2F2F5", "FFFFFF", "E8EEF7", "F7F1E8", "EAF4EC",
                              "FDEFF3", "F1ECF9", "FFF8E1", "E6F6F8", "E9E9E9"});
@@ -724,10 +816,42 @@ jobs:
               }
 
               // ---------- remote ----------
-              private Button key(String text, String code, String color) {
-                  return button(text, color, () -> io.execute(() ->
-                      send("{\"request\":\"1040\",\"array\":[{\"KeyValue\":\"" + code + "\"}]}")));
+              private void press(String code) {
+                  io.execute(() -> send("{\"request\":\"1040\",\"array\":[{\"KeyValue\":\"" + code + "\"}]}"));
               }
+
+              private Button key(String text, String code, String color) {
+                  Button b = button(text, color, () -> press(code));
+                  // arrows repeat while held
+                  if (code.matches("[1-4]")) b.setOnLongClickListener(v -> {
+                      v.post(new Runnable() {
+                          public void run() {
+                              if (!v.isPressed()) return;
+                              press(code);
+                              v.postDelayed(this, 200);
+                          }
+                      });
+                      return true;
+                  });
+                  return b;
+              }
+
+              // phone volume buttons control the receiver on the remote tab
+              @Override
+              public boolean onKeyDown(int k, KeyEvent e) {
+                  if (tab == 0 && !host.isEmpty() && (k == KeyEvent.KEYCODE_VOLUME_UP || k == KeyEvent.KEYCODE_VOLUME_DOWN)) {
+                      if (e.getRepeatCount() % 3 == 0) press(k == KeyEvent.KEYCODE_VOLUME_UP ? "35" : "36");
+                      return true;
+                  }
+                  return super.onKeyDown(k, e);
+              }
+
+              @Override
+              public boolean onKeyUp(int k, KeyEvent e) {
+                  if (tab == 0 && !host.isEmpty() && (k == KeyEvent.KEYCODE_VOLUME_UP || k == KeyEvent.KEYCODE_VOLUME_DOWN)) return true;
+                  return super.onKeyUp(k, e);
+              }
+
 
               private Button key(String text, String code, String color, int res) {
                   Button b = key(text, code, color);
