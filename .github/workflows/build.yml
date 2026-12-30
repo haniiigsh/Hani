@@ -385,7 +385,7 @@ jobs:
               private double lat, lon;
               private boolean located;
               private int satIndex = 8;
-              private final String[] accents = {"1565C0", "00897B", "6A1B9A", "C62828", "EF6C00"};
+              private final String[] accents = {"3B82F6", "FF6B00", "10B981", "8B5CF6", "EF4444"};
               private final android.location.LocationListener gps = new android.location.LocationListener() {
                   public void onLocationChanged(android.location.Location l) { setPlace(l); }
                   public void onProviderEnabled(String p) { }
@@ -416,15 +416,42 @@ jobs:
                   LinearLayout root = column();
                   root.setFitsSystemWindows(true);
                   GradientDrawable sky = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, dark
-                      ? new int[]{Color.parseColor("#" + pref("bgDark", "3D1466")), Color.BLACK}
-                      : new int[]{Color.parseColor("#" + pref("bgLight", "F2F2F5")), Color.parseColor("#" + pref("bgLight", "F2F2F5"))});
-                  root.setBackground(pref("stars", "on").equals("on")
-                      ? new LayerDrawable(new Drawable[]{sky, new Stars()}) : sky);
+                      ? new int[]{Color.parseColor("#" + pref("bgDark", "0B0F19")), Color.parseColor("#0B0F19")}
+                      : new int[]{Color.parseColor("#" + pref("bgLight", "F3F5FA")), Color.parseColor("#" + pref("bgLight", "F3F5FA"))});
+          GradientDrawable glow = new GradientDrawable();
+          glow.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+          glow.setGradientRadius(dp(240));
+          glow.setGradientCenter(0.5f, 0f);
+          glow.setColors(new int[]{Color.parseColor("#40" + accent()), 0});
+          root.setBackground(pref("stars", "off").equals("on")
+          ? new LayerDrawable(new Drawable[]{sky, glow, new Stars()})
+          : new LayerDrawable(new Drawable[]{sky, glow}));
                   status = new TextView(this);
-              status.setText(host);
-              status.setOnClickListener(v -> manual(host));
-              status.setGravity(Gravity.CENTER);
-              root.addView(status, new LinearLayout.LayoutParams(-1, dp(36)));
+          status.addTextChangedListener(new android.text.TextWatcher() {
+          public void beforeTextChanged(CharSequence c, int a, int b, int d) { }
+          public void onTextChanged(CharSequence c, int a, int b, int d) { }
+          public void afterTextChanged(android.text.Editable e) {
+          GradientDrawable dot = new GradientDrawable();
+          dot.setShape(GradientDrawable.OVAL);
+          dot.setColor(e.toString().startsWith("متصل") ? 0xFF22C55E : 0xFFEF4444);
+          dot.setSize(dp(10), dp(10));
+          status.setCompoundDrawablesRelativeWithIntrinsicBounds(dot, null, null, null);
+          }
+          });
+          status.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+          status.setPadding(dp(14), 0, dp(14), 0);
+          status.setCompoundDrawablePadding(dp(8));
+          status.setText(host.isEmpty() ? "ما لگيت رسيفر، اضغط لإدخال الـ IP" : host);
+          status.setOnClickListener(v -> show(4));
+          status.setGravity(Gravity.CENTER_VERTICAL);
+              status.setTextSize(13);
+          GradientDrawable chip = new GradientDrawable();
+          chip.setColor(Color.parseColor("#" + keyColor()));
+          chip.setCornerRadius(dp(20));
+          status.setBackground(chip);
+          LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, dp(40));
+          slp.setMargins(dp(20), dp(8), dp(20), dp(4));
+          root.addView(status, slp);
 
               page = new FrameLayout(this);
                   root.addView(page, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -435,19 +462,22 @@ jobs:
                   for (int i = 0; i < 5; i++) {
                       final int n = i;
                       Button b = button(names[i], "00000000", () -> {
-                          if (n == 4) scan(); else show(n);
+                          show(n);
                       });
                       b.setTextSize(10);
                       b.setPadding(0, dp(6), 0, 0);
                       icon(b, tabIcons[i]);
                       tabs.add(b);
-                      bar.addView(b, new LinearLayout.LayoutParams(0, dp(52), 1));
+                      
                   }
-                  GradientDrawable strip = new GradientDrawable();
-                  strip.setColor(0xF0101014);
-                  strip.setCornerRadius(dp(22));
+                  for (int i : new int[]{0, 1, 2, 3, 4})
+          bar.addView(tabs.get(i), new LinearLayout.LayoutParams(0, dp(56), 1));
+          GradientDrawable strip = new GradientDrawable();
+                  strip.setColor(Color.parseColor("#" + keyColor()));
+                  strip.setCornerRadius(dp(28));
                   bar.setBackground(strip);
-                  bar.setPadding(dp(4), dp(4), dp(4), dp(4));
+                  bar.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+          bar.setPadding(dp(4), dp(4), dp(4), dp(4));
                   LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
                   blp.setMargins(dp(8), dp(4), dp(8), dp(8));
                   root.addView(bar, blp);
@@ -484,14 +514,18 @@ jobs:
                   page.addView(scroll);
                   for (int i = 0; i < tabs.size(); i++) {
                       Button t = tabs.get(i);
-                      t.setTextColor(i == n ? Color.parseColor("#" + accent())
-                              : Color.luminance(Color.parseColor("#" + keyColor())) < 0.4f ? Color.WHITE : Color.BLACK);
+          t.setTextColor(i == n ? Color.parseColor("#" + accent()) : dark ? 0xFF9AA3B8 : 0xFF5F6880);
+          GradientDrawable mark = new GradientDrawable();
+          mark.setColor(i == n ? Color.parseColor("#33" + accent()) : 0);
+          mark.setCornerRadius(dp(22));
+          t.setBackground(mark);
                       t.getCompoundDrawables()[1].setTint(t.getCurrentTextColor());
                   }
                   if (n == 0) remote(box);
                   else if (n == 1) compass(box);
                   else if (n == 2) files(box);
-                                    else settings(box);
+                                    else if (n == 3) settings(box);
+          else receivers(box);
               }
 
               private String accent() {
@@ -499,7 +533,7 @@ jobs:
               }
 
               private String keyColor() {
-                  return pref(dark ? "keyDark" : "keyLight", dark ? "2C2F38" : "FFFFFF");
+                  return pref(dark ? "keyDark" : "keyLight", dark ? "171B26" : "FFFFFF");
               }
 
               private void swatches(LinearLayout box, String title, String key, String[] colors) {
@@ -524,7 +558,7 @@ jobs:
                   View[] views = new View[names.length];
                   for (int i = 0; i < names.length; i++) {
                       String v = values[i];
-                      views[i] = button((v.equals(pref(key, def)) ? "✓ " : "") + names[i], null, () -> {
+                      views[i] = button(names[i], v.equals(pref(key, def)) ? accent() : null, () -> {
                           save(key, v);
                           recreate();
                       });
@@ -542,7 +576,7 @@ jobs:
               }
 
               private void receivers(LinearLayout box) {
-                  label(box, "📡 الرسيفرات المحفوظة");
+                  label(box, "📡 الرسيفرات المحفوظة").setTextSize(18);
                   List<String> all = receiverList();
                   if (all.isEmpty()) label(box, "ماكو رسيفر محفوظ بعد");
                   for (String ip : all) {
@@ -574,32 +608,29 @@ jobs:
                           runOnUiThread(() -> status.setText("اختار رسيفر"));
                       });
                   }
-                  show(3);
+                  show(4);
               }
 
               private void settings(LinearLayout box) {
-                  receivers(box);
-                  choices(box, "خلفية النجوم", "stars", "on", new String[]{"مفعلة", "مطفية"}, new String[]{"on", "off"});
+                  choices(box, "خلفية النجوم", "stars", "off", new String[]{"مفعلة", "مطفية"}, new String[]{"on", "off"});
                   box.addView(action(dark ? "☀ الوضع الفاتح" : "🌙 الوضع الداكن", () -> {
                       getPreferences(MODE_PRIVATE).edit().putBoolean("dark", !dark).apply();
                       recreate();
                   }), -1, dp(52));
-                  swatches(box, "اللون الرئيسي", "accent", new String[]{"1565C0", "00897B", "6A1B9A", "C62828", "EF6C00",
-                          "2E7D32", "AD1457", "00838F", "5D4037", "455A64",
-                          "D4AF37", "0277BD", "283593", "E91E63", "9E9D24"});
+                  swatches(box, "اللون الرئيسي", "accent", new String[]{"3B82F6", "FF6B00", "10B981", "8B5CF6", "EF4444"});
                   swatches(box, "لون الأزرار", dark ? "keyDark" : "keyLight", dark
-                          ? new String[]{"2C2F38", "000000", "37474F", "1A237E", "3E2723", "1B3A2B", "4A148C", "5C1A1A", "004D40", "424242",
+                          ? new String[]{"171B26", "000000", "37474F", "1A237E", "3E2723", "1B3A2B", "4A148C", "5C1A1A", "004D40", "424242",
                              "0D47A1", "880E4F", "4E342E", "263238", "6D5200"}
                           : new String[]{"FFFFFF", "E3F2FD", "E8F5E9", "FFF3E0", "F3E5F5", "FFEBEE", "E0F7FA", "FFFDE7", "ECEFF1", "D7CCC8",
                              "BBDEFB", "F8BBD0", "C8E6C9", "FFE0B2", "E1BEE7"});
                   swatches(box, "لون الخلفية", dark ? "bgDark" : "bgLight", dark
-                          ? new String[]{"3D1466", "000000", "0D1B2A", "1B1020", "0F1A14",
+                          ? new String[]{"0B0F19", "000000", "0D1B2A", "1B1020", "0F1A14",
                              "1A0F0F", "12172B", "1C1A10", "082024", "20222A",
                              "6A0F3C", "0B3D91", "005F56", "7A1F00", "4B0082",
                              "145A32", "8B0000", "004E64", "5B3A00", "2E1A8E"}
-                          : new String[]{"F2F2F5", "FFFFFF", "E8EEF7", "F7F1E8", "EAF4EC",
+                          : new String[]{"F3F5FA", "FFFFFF", "E8EEF7", "F7F1E8", "EAF4EC",
                              "FDEFF3", "F1ECF9", "FFF8E1", "E6F6F8", "E9E9E9"});
-                  choices(box, "شكل الأزرار", "radius", "30", new String[]{"دائري", "ناعم", "مربع"}, new String[]{"30", "14", "4"});
+                  choices(box, "شكل الأزرار", "radius", "16", new String[]{"دائري", "ناعم", "مربع"}, new String[]{"30", "14", "4"});
                   choices(box, "أشكال إضافية", "shape", "normal", new String[]{"عادي", "ورقة", "قطرة"}, new String[]{"normal", "leaf", "drop"});
                   choices(box, "نمط الأزرار", "style", "fill", new String[]{"ممتلئ", "بإطار"}, new String[]{"fill", "line"});
                   choices(box, "حجم الأزرار", "size", "46", new String[]{"صغير", "وسط", "كبير"}, new String[]{"40", "46", "54"});
@@ -619,8 +650,8 @@ jobs:
                       i.setType("*/*");
                       startActivityForResult(i, 2);
                   }), -1, dp(52));
-                  box.addView(action("🎧 أنيس FM", () -> bundled("anis.m3u", "أنيس FM")), -1, dp(56));
-                  box.addView(action("🎧 فوكس FM", () -> bundled("fox.m3u", "فوكس FM")), -1, dp(56));
+          station(box, "أنيس FM", "ثيم أزرق", "anis.m3u", "3B82F6");
+          station(box, "فوكس FM", "ثيم برتقالي", "fox.m3u", "FF6B00");
                   row(box, action("🔑 توكن أنيس", () -> askToken("anis.m3u", null)),
                            action("🔑 توكن فوكس", () -> askToken("fox.m3u", null)));
                   File[] list = folder().listFiles();
@@ -817,39 +848,72 @@ jobs:
                   keys(more, "ترجمة:31,BISS:38,دقة:24,أبعاد:25");
                   more.setVisibility(View.GONE);
 
-                  spaced(box, key("", "42", "B71C1C", R.drawable.i_power), new View(this), key("", "23", null, R.drawable.i_mute));
-                  spaced(box, key("TV/R", "22", null, R.drawable.i_tv), key("REC", "43", null, R.drawable.i_rec), key("INFO", "57", null, R.drawable.i_info));
-                  spaced(box, key("EPG", "32", null, R.drawable.i_epg), key("FAV", "33", null, R.drawable.i_fav), key("SAT", "30", null, R.drawable.i_sat));
+          grid(box, key("", "42", "7F1D1D", R.drawable.i_power), new View(this), new View(this), new View(this), key("", "23", null, R.drawable.i_mute));
+          grid(box, key("TV/R", "22", null, R.drawable.i_tv), key("REC", "43", null, R.drawable.i_rec), key("INFO", "57", null, R.drawable.i_info));
+          grid(box, key("EPG", "32", null, R.drawable.i_epg), key("FAV", "33", null, R.drawable.i_fav), key("SAT", "30", null, R.drawable.i_sat));
+          FrameLayout pad = new FrameLayout(this);
+          pad.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+          GradientDrawable ring = new GradientDrawable();
+          ring.setShape(GradientDrawable.OVAL);
+          ring.setColor(Color.parseColor("#" + keyColor()));
+          ring.setStroke(dp(2), Color.parseColor("#" + accent()));
+          pad.setBackground(ring);
+          String[][] dirs = {{"▲", "1"}, {"▼", "2"}, {"◀", "3"}, {"▶", "4"}};
+          int[] at = {Gravity.TOP | Gravity.CENTER_HORIZONTAL, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL,
+          Gravity.LEFT | Gravity.CENTER_VERTICAL, Gravity.RIGHT | Gravity.CENTER_VERTICAL};
+          for (int i = 0; i < 4; i++) {
+          Button arrow = key(dirs[i][0], dirs[i][1], null);
+          arrow.setBackgroundColor(Color.TRANSPARENT);
+          pad.addView(arrow, new FrameLayout.LayoutParams(dp(68), dp(68), at[i]));
+          }
+          pad.addView(key("OK", "5", accent()), new FrameLayout.LayoutParams(dp(92), dp(92), Gravity.CENTER));
+          LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(224), dp(224));
+          lp.gravity = Gravity.CENTER_HORIZONTAL;
+          lp.setMargins(0, dp(14), 0, dp(14));
+          box.addView(pad, lp);
 
-                  FrameLayout pad = new FrameLayout(this);
-                  pad.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-                  GradientDrawable ring = new GradientDrawable();
-                  ring.setShape(GradientDrawable.OVAL);
-                  ring.setColor(Color.parseColor("#" + keyColor()));
-                  ring.setStroke(dp(2), Color.parseColor("#" + accent()));
-                  pad.setBackground(ring);
-                  String[][] dirs = {{"▲", "1"}, {"▼", "2"}, {"◀", "3"}, {"▶", "4"}};
-                  int[] at = {Gravity.TOP | Gravity.CENTER_HORIZONTAL, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL,
-                              Gravity.LEFT | Gravity.CENTER_VERTICAL, Gravity.RIGHT | Gravity.CENTER_VERTICAL};
-                  for (int i = 0; i < 4; i++)
-                      pad.addView(key(dirs[i][0], dirs[i][1], null), new FrameLayout.LayoutParams(dp(56), dp(56), at[i]));
-                  pad.addView(key("OK", "5", accent()), new FrameLayout.LayoutParams(dp(78), dp(78), Gravity.CENTER));
-                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(196), dp(196));
-                  lp.gravity = Gravity.CENTER_HORIZONTAL;
-                  lp.setMargins(0, dp(10), 0, dp(10));
-                  box.addView(pad, lp);
-
-                  spaced(box, key("MENU", "6", null, R.drawable.i_menu), key("AUDIO", "54", null, R.drawable.i_audio), key("EXIT", "7", null, R.drawable.i_exit));
-                  Button num = action("123", () -> flip(numbers));
-                  icon(num, R.drawable.i_num);
-                  Button gear = action("", () -> flip(more));
-                  icon(gear, R.drawable.i_settings);
-                  spaced(box, num, key("بحث", "39", null, R.drawable.i_search), gear);
-                  box.addView(more);
-                  box.addView(numbers);
-                  keys(box, "●:8:C62828,●:9:2E7D32,●:10:F9A825,●:11:1565C0");
-              }
-
+          grid(box, key("MENU", "6", null, R.drawable.i_menu), key("AUDIO", "54", null, R.drawable.i_audio), key("EXIT", "7", null, R.drawable.i_exit));
+          Button num = action("123", () -> flip(numbers));
+          icon(num, R.drawable.i_num);
+          Button gear = action("ضبط", () -> flip(more));
+          icon(gear, R.drawable.i_settings);
+          grid(box, num, key("بحث", "39", null, R.drawable.i_search), gear);
+          box.addView(numbers);
+          box.addView(more);
+          keys(box, "●:11:3B82F6,●:10:F59E0B,●:9:22C55E,●:8:EF4444");
+          }
+          private void grid(LinearLayout box, View... views) {
+          LinearLayout r = new LinearLayout(this);
+          r.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+          for (View v : views)
+          r.addView(v, new LinearLayout.LayoutParams(0, dp(Integer.parseInt(pref("size", "46")) + 14), 1));
+          box.addView(r);
+          }
+          private LinearLayout card(LinearLayout box, int stroke) {
+          LinearLayout c = column();
+          GradientDrawable g = new GradientDrawable();
+          g.setColor(Color.parseColor("#" + keyColor()));
+          g.setCornerRadius(dp(20));
+          g.setStroke(dp(1), stroke);
+          c.setBackground(g);
+          c.setPadding(dp(10), dp(8), dp(10), dp(8));
+          LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+          lp.setMargins(0, dp(6), 0, dp(6));
+          box.addView(c, lp);
+          return c;
+          }
+          private void station(LinearLayout box, String title, String sub, String file, String theme) {
+          LinearLayout c = card(box, Color.parseColor("#66" + theme));
+          c.setOrientation(LinearLayout.HORIZONTAL);
+          c.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+          Button open = action("🎧 " + title + "\n" + sub, () -> bundled(file, title));
+          open.setBackgroundColor(Color.TRANSPARENT);
+          c.addView(open, new LinearLayout.LayoutParams(0, dp(64), 1));
+          c.addView(button("تفعيل", theme, () -> {
+          save("accent", theme);
+          recreate();
+          }), new LinearLayout.LayoutParams(dp(84), dp(44)));
+          }
               private void flip(View v) {
                   v.setVisibility(v.getVisibility() == View.GONE ? View.VISIBLE : View.GONE);
               }
@@ -905,7 +969,7 @@ jobs:
                   b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
                   GradientDrawable shape = new GradientDrawable();
                   shape.setColor(Color.parseColor("#" + fill));
-                  shape.setCornerRadius(dp(Integer.parseInt(pref("radius", "30"))));
+                  shape.setCornerRadius(dp(Integer.parseInt(pref("radius", "16"))));
                   String form = pref("shape", "normal");
                   float big = dp(26), small = dp(4);
                   if (form.equals("leaf")) shape.setCornerRadii(new float[]{big, big, small, small, big, big, small, small});
@@ -913,7 +977,8 @@ jobs:
                   if (color == null && pref("style", "fill").equals("line")) shape.setStroke(dp(2), Color.parseColor("#" + accent()));
                   b.setBackground(new InsetDrawable(new RippleDrawable(
                       ColorStateList.valueOf(0x55888888), shape, null), dp(3)));
-                  b.setStateListAnimator(null);
+                  if (color == null && dark) shape.setStroke(dp(1), 0x1AFFFFFF);
+          b.setStateListAnimator(null);
                   b.setOnClickListener(v -> {
                       v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                       run.run();
@@ -1055,7 +1120,7 @@ jobs:
                   if (!all.contains(ip)) all.add(ip);
                   save("receivers", String.join("\n", all));
                   save("ip", ip);
-                  if (tab == 3) show(3);
+                  if (tab == 3) show(4);
                   io.execute(() -> {
                       close();
                       host = ip;
@@ -1066,9 +1131,10 @@ jobs:
               // ---------- compass ----------
               private void compass(LinearLayout box) {
                   String[] sats = {"هسباسات 30W", "ألكوم سات 24.8W", "SES 4 22W", "انتلسات 37e 18W", "تلستار 12 15W", "إكسبرس AM8 14W", "يوتلسات 12.5W", "يوتلسات 8W 8W", "نايل سات 7W", "يوتلسات 5W 5W", "عاموس 4W", "ثور 0.8W", "بلغاريا سات 1.9E", "يوتلسات 3B 3E", "أسترا 4A 4.8E", "يوتلسات 7E 7E", "يوتلسات 9E 9E", "يوتلسات 10E 10E", "هوت بيرد 13E", "يوتلسات 16 16E", "أسترا 19.2E", "يوتلسات 21 21.5E", "أسترا 23.5E", "سهيل 25.5E", "بدر 26E", "أسترا 28.2E", "عربسات 30.5E", "يوتلسات 36 36E", "هيلاس سات 39E", "تركسات 42E", "أذري سبيس 2 45.1E", "أذري سبيس 1 46E", "تركمان عالم 52E", "ياه سات 52.5E", "إكسبرس AM6 53E", "إكسبرس AT1 56E", "انتلسات 39 62E", "انتلسات 17 66E", "انتلسات 20 68.5E", "ABS 2 75E"};
-                  Spinner sat = spinner(box, sats);
+                  LinearLayout top = card(box, 0x1AFFFFFF);
+          Spinner sat = spinner(top, sats);
                   sat.setSelection(satIndex);
-                  info = label(box, "");
+                  info = label(top, "");
                   box.addView(action("📡 الفايندر (إشارة القناة)", () -> {
                       io.execute(this::close);
                       Finder.open(this, host);
@@ -1487,7 +1553,8 @@ jobs:
                   b.setAllCaps(false);
                   b.setTextColor(Color.WHITE);
                   b.setBackground(round(0xFF262B36, 24));
-                  b.setStateListAnimator(null);
+                  if (color == null && dark) shape.setStroke(dp(1), 0x1AFFFFFF);
+          b.setStateListAnimator(null);
                   b.setOnClickListener(v -> run.run());
                   LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(46), 1);
                   lp.setMargins(dp(4), dp(4), dp(4), dp(4));
