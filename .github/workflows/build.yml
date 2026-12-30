@@ -30,8 +30,8 @@ jobs:
                   applicationId 'com.my.satremote'
                   minSdk 23
                   targetSdk 35
-                  versionCode 20
-                  versionName '1.8'
+                  versionCode 21
+                  versionName '1.9'
               }
           }
           dependencies {
@@ -1069,6 +1069,10 @@ jobs:
                   Spinner sat = spinner(box, sats);
                   sat.setSelection(satIndex);
                   info = label(box, "");
+                  box.addView(action("📡 الفايندر (إشارة القناة)", () -> {
+                      io.execute(this::close);
+                      Finder.open(this, host);
+                  }), -1, dp(56));
                   dial = new Dial();
                   box.addView(dial, new LinearLayout.LayoutParams(-1, dp(330)));
                   box.addView(action("📍 تحديد موقعي", this::locate), -1, dp(56));
@@ -1909,14 +1913,14 @@ jobs:
                       }
                       if (e.getAction() == MotionEvent.ACTION_UP)
                           look().edit().putFloat("fx", Math.max(0, Math.min(1, lp.x / freeW)))
-                                  .putFloat("fy", Math.max(0, Math.min(1, lp.y / freeH))).apply();
+                                            .putFloat("fy", Math.max(0, Math.min(1, lp.y / freeH))).apply();
                       return true;
                   });
                   wm.addView(box, lp);
                   bubble = box;
               }
 
-                      // Listens to the TV through the mic and finds where the same crowd noise is in the stream.
+              // Listens to the TV through the mic and finds where the same crowd noise is in the stream.
               private void sync(TextView state, View finger, View waves) {
                   if (app.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != 0) {
                       app.requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 3);
@@ -2220,6 +2224,238 @@ jobs:
 
               @Override
               public IBinder onBind(Intent intent) { return null; }
+          }
+          EOF
+          cat > app/src/main/java/com/my/satremote/Finder.java <<'EOF'
+          package com.my.satremote;
+
+          import android.app.*;
+          import android.content.*;
+          import android.graphics.Color;
+          import android.media.*;
+          import android.widget.*;
+          import java.io.*;
+          import java.net.*;
+          import java.util.*;
+          import java.util.regex.*;
+          import java.util.zip.InflaterInputStream;
+
+          // Asks the receiver for signal strength and quality (request 403).
+          final class Finder {
+              private static final class Reply {
+                  int status, length;
+                  String text = "";
+              }
+
+              private final Activity app;
+              private final String host;
+              private volatile boolean running = true;
+              private volatile Socket socket;
+              private TextView values, log;
+              private ProgressBar strength, quality;
+
+              private Finder(Activity a, String h) { app = a; host = h; }
+
+              static void open(Activity a, String host) {
+                  if (host.isEmpty()) {
+                      Toast.makeText(a, "اتصل بالرسيفر أولاً", Toast.LENGTH_LONG).show();
+                      return;
+                  }
+                  new Finder(a, host).show();
+              }
+
+              private void show() {
+                  float one = app.getResources().getDisplayMetrics().density;
+                  LinearLayout box = new LinearLayout(app);
+                  box.setOrientation(LinearLayout.VERTICAL);
+                  box.setKeepScreenOn(true);
+                  int pad = (int) (16 * one);
+                  box.setPadding(pad, pad, pad, pad);
+                  values = new TextView(app);
+                  values.setTextSize(22);
+                  values.setText("جاري الفحص...");
+                  box.addView(values);
+                  strength = new ProgressBar(app, null, android.R.attr.progressBarStyleHorizontal);
+                  quality = new ProgressBar(app, null, android.R.attr.progressBarStyleHorizontal);
+                  box.addView(strength, -1, (int) (24 * one));
+                  box.addView(quality, -1, (int) (24 * one));
+                  log = new TextView(app);
+                  log.setTextSize(11);
+                  log.setTextDirection(android.view.View.TEXT_DIRECTION_LTR);
+                  log.setTextIsSelectable(true);
+                  box.addView(log);
+                  ScrollView scroll = new ScrollView(app);
+                  scroll.addView(box);
+                  AlertDialog dialog = new AlertDialog.Builder(app).setTitle("الفايندر").setView(scroll)
+                          .setNegativeButton("إغلاق", null)
+                          .setPositiveButton("نسخ النتيجة", null).create();
+                  dialog.setOnDismissListener(d -> {
+                      running = false;
+                      drop();
+                  });
+                  dialog.show();
+                  dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                      ((ClipboardManager) app.getSystemService(Context.CLIPBOARD_SERVICE))
+                              .setPrimaryClip(ClipData.newPlainText("finder", log.getText()));
+                      Toast.makeText(app, "تم النسخ", Toast.LENGTH_SHORT).show();
+                  });
+                  new Thread(this::work).start();
+              }
+
+              private void add(String line) {
+                  app.runOnUiThread(() -> log.append(line + "\n"));
+              }
+
+              private void drop() {
+                  try {
+                      if (socket != null) socket.close();
+                  } catch (IOException ignored) { }
+              }
+
+              private void frame(String body) throws IOException {
+                  byte[] data = body.getBytes("UTF-8");
+                  ByteArrayOutputStream out = new ByteArrayOutputStream();
+                  out.write(String.format(Locale.US, "Start%07dEnd", data.length).getBytes("UTF-8"));
+                  out.write(data);
+                  socket.getOutputStream().write(out.toByteArray());
+              }
+
+              private static int number(byte[] b, int at) {
+                  return (b[at] & 255) | (b[at + 1] & 255) << 8 | (b[at + 2] & 255) << 16 | (b[at + 3] & 255) << 24;
+              }
+
+              private void connect() throws IOException {
+                  drop();
+                  socket = new Socket();
+                  socket.connect(new InetSocketAddress(host, 20000), 3000);
+                  socket.setSoTimeout(4000);
+                  // a full login: some receivers refuse questions without the name and id
+                  frame("<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><Command request=\"998\">"
+                          + "<data>SatRemote</data><uuid>" + UUID.randomUUID() + "</uuid></Command>");
+                  new DataInputStream(socket.getInputStream()).readFully(new byte[108]);
+              }
+
+              private Reply ask(int type, String body) throws IOException {
+                  frame(body);
+                  DataInputStream in = new DataInputStream(socket.getInputStream());
+                  for (int i = 0; i < 30; i++) {
+                      byte[] head = new byte[16];
+                      in.readFully(head);
+                      if (head[0] != 'G' || head[1] != 'C') throw new IOException("bad header");
+                      int length = number(head, 4);
+                      if (length < 0 || length > 2000000) throw new IOException("bad length");
+                      byte[] data = new byte[length];
+                      in.readFully(data);
+                      if (number(head, 8) != type) continue;
+                      Reply r = new Reply();
+                      r.status = number(head, 12);
+                      r.length = length;
+                      if (length > 0) {
+                          ByteArrayOutputStream text = new ByteArrayOutputStream();
+                          try (InputStream z = new InflaterInputStream(new ByteArrayInputStream(data))) {
+                              byte[] part = new byte[4096];
+                              for (int n; (n = z.read(part)) > 0; ) text.write(part, 0, n);
+                              r.text = text.toString("UTF-8");
+                          } catch (IOException e) {
+                              for (int k = 0; k < Math.min(length, 100); k++) r.text += String.format("%02x ", data[k]);
+                          }
+                      }
+                      return r;
+                  }
+                  throw new IOException("no reply");
+              }
+
+              private static String first(String text, String key) {
+                  Matcher m = Pattern.compile("\"" + key + "\"\\s*:\\s*\"?(\\d+)", Pattern.CASE_INSENSITIVE).matcher(text);
+                  return m.find() ? m.group(1) : null;
+              }
+
+              private static int find(String text, String word) {
+                  Matcher m = Pattern.compile("\"[a-z_]*" + word + "[a-z_]*\"\\s*:\\s*\"?(\\d+)",
+                          Pattern.CASE_INSENSITIVE).matcher(text);
+                  return m.find() ? Integer.parseInt(m.group(1)) : -1;
+              }
+
+              private static String cut(String text) {
+                  return text.length() > 300 ? text.substring(0, 300) : text;
+              }
+
+              private String test(String name, String body) {
+                  try {
+                      connect();
+                      Reply r = ask(403, body);
+                      add(name + ": status=" + r.status + " length=" + r.length);
+                      add("  " + cut(r.text));
+                      return r.status == 0 && r.length > 0 ? r.text : null;
+                  } catch (Exception e) {
+                      add(name + ": " + e.getMessage());
+                      return null;
+                  }
+              }
+
+              private void work() {
+                  List<String> ways = new ArrayList<>();
+                  try {
+                      connect();
+                      Reply tp = ask(24, "{\"request\":\"24\"}");
+                      add("TP: status=" + tp.status + " " + cut(tp.text));
+                      String t = first(tp.text, "TPIndex"), sat = first(tp.text, "SatIndex");
+                      ways.add("{\"request\":\"403\"}");
+                      if (t != null && sat != null) {
+                          ways.add("{\"request\":\"403\",\"TPIndex\":\"" + t + "\",\"SatIndex\":\"" + sat + "\"}");
+                          ways.add("{\"request\":\"403\",\"array\":[{\"TPIndex\":\"" + t + "\",\"SatIndex\":\"" + sat + "\"}]}");
+                      }
+                      connect();
+                      Reply now = ask(3, "{\"request\":\"3\"}");
+                      add("channel: status=" + now.status + " " + cut(now.text));
+                      String id = first(now.text, "Data");
+                      if (id != null)
+                          ways.add("{\"request\":\"403\",\"array\":[{\"TvState\":\"0\",\"ProgramId\":\"" + id + "\"}]}");
+                  } catch (Exception e) {
+                      add("setup: " + e.getMessage());
+                      if (ways.isEmpty()) ways.add("{\"request\":\"403\"}");
+                  }
+                  for (int i = 0; i < ways.size() && running; i++) {
+                      if (test("way " + (i + 1), ways.get(i)) != null) {
+                          follow(ways.get(i));
+                          return;
+                      }
+                  }
+                  app.runOnUiThread(() -> values.setText("الرسيفر ما رجّع الإشارة. انسخ النتيجة ودزها."));
+                  drop();
+              }
+
+              // Read once every half second; the beep gets higher as quality rises.
+              private void follow(String body) {
+                  ToneGenerator tone = new ToneGenerator(AudioManager.STREAM_MUSIC, 60);
+                  int fails = 0;
+                  try {
+                      connect();
+                      while (running && fails < 3) {
+                          try {
+                              Reply r = ask(403, body);
+                              int s = find(r.text, "strength"), q = find(r.text, "quality");
+                              app.runOnUiThread(() -> {
+                                  if (s < 0 && q < 0) values.setText("وصل رد، انسخ النتيجة ودزها");
+                                  else values.setText("القوة: " + (s < 0 ? "-" : s + "%") + "    الجودة: " + (q < 0 ? "-" : q + "%"));
+                                  strength.setProgress(Math.max(0, s));
+                                  quality.setProgress(Math.max(0, q));
+                              });
+                              if (q > 0) tone.startTone(q > 60 ? ToneGenerator.TONE_DTMF_D
+                                      : q > 30 ? ToneGenerator.TONE_DTMF_5 : ToneGenerator.TONE_DTMF_1, 80);
+                              fails = 0;
+                          } catch (IOException e) {
+                              fails++;
+                              connect();
+                          }
+                          Thread.sleep(500);
+                      }
+                  } catch (Exception e) {
+                      add("finder: " + e.getMessage());
+                  }
+                  tone.release();
+                  drop();
+              }
           }
           EOF
       - run: gradle assembleDebug --no-daemon
