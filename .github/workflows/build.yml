@@ -1552,8 +1552,9 @@ jobs:
                   b.setText(text);
                   b.setAllCaps(false);
                   b.setTextColor(Color.WHITE);
-                  b.setBackground(round(0xFF262B36, 24));
-                  if (color == null && dark) shape.setStroke(dp(1), 0x1AFFFFFF);
+                  GradientDrawable shape = round(0xFF262B36, 24);
+                  shape.setStroke(dp(1), 0x1AFFFFFF);
+                  b.setBackground(shape);
           b.setStateListAnimator(null);
                   b.setOnClickListener(v -> run.run());
                   LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(46), 1);
@@ -1926,7 +1927,7 @@ jobs:
                       pause.setText(d.paused ? "▶" : "❚❚");
                   });
                   TextView close = chip("✕");
-                  close.setOnClickListener(v -> stop());
+                                close.setOnClickListener(v -> stop());
                   LinearLayout top = new LinearLayout(ctx);
                   top.setGravity(Gravity.CENTER);
                   final int width, height;
