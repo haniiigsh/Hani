@@ -30,8 +30,8 @@ jobs:
                   applicationId 'com.my.satremote'
                   minSdk 23
                   targetSdk 35
-                  versionCode 21
-                  versionName '1.9'
+                  versionCode 22
+                  versionName '2.0'
               }
           }
           dependencies {
@@ -372,7 +372,7 @@ jobs:
               private volatile String host = "";
               private volatile boolean scanning;
               private boolean dark;
-              private TextView status, info;
+              private TextView status, info, tx;
               private Dial dial;
               private float heading, declination, target;
               private static final String PING = "{\"request\":\"26\"}";
@@ -385,30 +385,8 @@ jobs:
               private double lat, lon;
               private boolean located;
               private int satIndex = 8;
-              private static final String[] THEMES = {"ذهبي", "أزرق المحيط", "زمردي", "بنفسجي", "ياقوتي", "برتقالي", "وردي", "فضي", "عاجي فاتح", "أبيض وأزرق"};
-          // background, card, accent, text, text on accent
-          private static final String[][] COLORS = {
-              {"08070A", "15131A", "E3BD58", "F4EEDD", "1A1405"}, {"06101C", "0F2033", "4CC3FF", "EAF6FF", "03131F"},
-              {"05110D", "0E221B", "3EE0A0", "E9FFF5", "032014"}, {"0D0817", "1D1430", "B69CFF", "F3EEFF", "180B36"},
-              {"130607", "261012", "FF6B6B", "FFEEEE", "2A0505"}, {"100A05", "22170D", "FF9A3D", "FFF3E8", "251000"},
-              {"140A10", "281522", "FF7EC0", "FFEFF7", "2B0418"}, {"0B0C0E", "1A1C20", "D5DAE1", "F5F7FA", "14161A"},
-              {"F6F1E6", "FFFDF8", "8A6A12", "2A251C", "FFFDF8"}, {"EEF3FA", "FFFFFF", "1F63D6", "14213A", "FFFFFF"}};
-          private Button power;
-
-          private int theme() {
-              return getPreferences(MODE_PRIVATE).getInt("theme", 0);
-          }
-
-          private int tone(int i) {
-              return Color.parseColor("#" + COLORS[theme()][i]);
-          }
-
-          private void useTheme(int i) {
-              getPreferences(MODE_PRIVATE).edit().putInt("theme", i).apply();
-              recreate();
-          }
-
-          private final android.location.LocationListener gps = new android.location.LocationListener() {
+              private final String[] accents = {"2563EB", "3B82F6", "FF6B00", "10B981", "8B5CF6", "EF4444"};
+              private final android.location.LocationListener gps = new android.location.LocationListener() {
                   public void onLocationChanged(android.location.Location l) { setPlace(l); }
                   public void onProviderEnabled(String p) { }
                   public void onProviderDisabled(String p) { }
@@ -425,12 +403,11 @@ jobs:
 
               @Override
               protected void onCreate(Bundle state) {
-                  dark = theme() < 8;
+                  dark = getPreferences(MODE_PRIVATE).getBoolean("dark", true);
                   setTheme(dark ? android.R.style.Theme_DeviceDefault_NoActionBar
                                 : android.R.style.Theme_DeviceDefault_Light_NoActionBar);
                   super.onCreate(state);
                   audio = new AudioPlayer(this);
-                  AudioPlayer.colors(tone(0), tone(1), tone(2), tone(3), tone(4));
                   host = pref("ip", "");
                   lm = (LocationManager) getSystemService(LOCATION_SERVICE);
                   sm = (SensorManager) getSystemService(SENSOR_SERVICE);
@@ -438,9 +415,17 @@ jobs:
 
                   LinearLayout root = column();
                   root.setFitsSystemWindows(true);
-                  ColorDrawable sky = new ColorDrawable(tone(0));
-                  root.setBackground(pref("stars", "off").equals("on")
-                          ? new LayerDrawable(new Drawable[]{sky, new Stars()}) : sky);
+                  GradientDrawable sky = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, dark
+                      ? new int[]{Color.parseColor("#" + pref("bgDark", "101D3D")), Color.parseColor("#" + pref("bg2", "12151F"))}
+                      : new int[]{Color.parseColor("#" + pref("bgLight", "F3F5FA")), Color.parseColor("#" + pref("bgLight", "F3F5FA"))});
+          GradientDrawable glow = new GradientDrawable();
+          glow.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+          glow.setGradientRadius(dp(240));
+          glow.setGradientCenter(0.5f, 0f);
+          glow.setColors(new int[]{Color.parseColor("#40" + accent()), 0});
+          root.setBackground(pref("stars", "on").equals("on")
+          ? new LayerDrawable(new Drawable[]{sky, glow, new Stars()})
+          : new LayerDrawable(new Drawable[]{sky, glow}));
                   status = new TextView(this);
           status.addTextChangedListener(new android.text.TextWatcher() {
           public void beforeTextChanged(CharSequence c, int a, int b, int d) { }
@@ -462,24 +447,11 @@ jobs:
               status.setTextSize(13);
           GradientDrawable chip = new GradientDrawable();
           chip.setColor(Color.parseColor("#" + keyColor()));
-          chip.setCornerRadius(dp(26));
+          chip.setCornerRadius(dp(20));
           status.setBackground(chip);
           LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, dp(40));
           slp.setMargins(dp(20), dp(8), dp(20), dp(4));
-          LinearLayout head = new LinearLayout(this);
-                  head.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-                  head.setGravity(Gravity.CENTER_VERTICAL);
-                  head.addView(status, new LinearLayout.LayoutParams(0, dp(52), 1));
-                  power = key("⏻", "42", "3A1418");
-                  power.setTextColor(0xFFFF7A7A);
-                  power.setTextSize(20);
-                  power.setBackground(oval(0xFF3A1418));
-                  LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(dp(52), dp(52));
-                  plp.setMarginStart(dp(8));
-                  head.addView(power, plp);
-                  slp = new LinearLayout.LayoutParams(-1, -2);
-                  slp.setMargins(dp(16), dp(8), dp(16), dp(4));
-                  root.addView(head, slp);
+          root.addView(status, slp);
 
               page = new FrameLayout(this);
                   root.addView(page, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -496,7 +468,7 @@ jobs:
                       b.setPadding(0, dp(6), 0, 0);
                       icon(b, tabIcons[i]);
                       tabs.add(b);
-
+                      
                   }
                   for (int i : new int[]{0, 1, 2, 3, 4})
           bar.addView(tabs.get(i), new LinearLayout.LayoutParams(0, dp(56), 1));
@@ -533,9 +505,10 @@ jobs:
 
               private void show(int n) {
                   tab = n;
+                  status.setVisibility(View.VISIBLE);
+                  tx = null;
                   stopSensors();
                   page.removeAllViews();
-                  power.setVisibility(n == 0 ? View.VISIBLE : View.GONE);
                   ScrollView scroll = new ScrollView(this);
                   LinearLayout box = column();
                   box.setPadding(dp(20), dp(8), dp(20), dp(16));
@@ -543,9 +516,9 @@ jobs:
                   page.addView(scroll);
                   for (int i = 0; i < tabs.size(); i++) {
                       Button t = tabs.get(i);
-          t.setTextColor(i == n ? tone(4) : dark ? 0xFF8E8776 : 0xFF6B6558);
+          t.setTextColor(i == n ? Color.parseColor("#" + accent()) : dark ? 0xFF9AA3B8 : 0xFF5F6880);
           GradientDrawable mark = new GradientDrawable();
-          mark.setColor(i == n ? tone(2) : 0);
+          mark.setColor(i == n ? Color.parseColor("#33" + accent()) : 0);
           mark.setCornerRadius(dp(22));
           t.setBackground(mark);
                       t.getCompoundDrawables()[1].setTint(t.getCurrentTextColor());
@@ -558,21 +531,31 @@ jobs:
               }
 
               private String accent() {
-              return COLORS[theme()][2];
-          }
+                  return pref("accent", accents[0]);
+              }
 
-          private String keyColor() {
-              return COLORS[theme()][1];
-          }
+              private String keyColor() {
+                  return pref(dark ? "keyDark" : "keyLight", dark ? "1FFFFFFF" : "FFFFFF");
+              }
 
-          private GradientDrawable oval(int color) {
-              GradientDrawable g = new GradientDrawable();
-              g.setShape(GradientDrawable.OVAL);
-              g.setColor(color);
-              return g;
-          }
+              private void swatches(LinearLayout box, String title, String key, String[] colors) {
+                  label(box, title);
+                  LinearLayout r = null;
+                  for (int i = 0; i < colors.length; i++) {
+                      if (i % 5 == 0) {
+                          r = new LinearLayout(this);
+                          box.addView(r);
+                      }
+                      String c = colors[i];
+                      String current = key.equals("accent") ? accent() : pref(key, colors[0]);
+                      r.addView(button(c.equals(current) ? "✓" : "", c, () -> {
+                          save(key, c);
+                          recreate();
+                      }), new LinearLayout.LayoutParams(0, dp(46), 1));
+                  }
+              }
 
-          private void choices(LinearLayout box, String title, String key, String def, String[] names, String[] values) {
+              private void choices(LinearLayout box, String title, String key, String def, String[] names, String[] values) {
                   label(box, title);
                   View[] views = new View[names.length];
                   for (int i = 0; i < names.length; i++) {
@@ -631,27 +614,30 @@ jobs:
               }
 
               private void settings(LinearLayout box) {
-                  choices(box, "خلفية النجوم", "stars", "off", new String[]{"مفعلة", "مطفية"}, new String[]{"on", "off"});
-                  label(box, "الثيم").setTextSize(18);
-                  for (int i = 0; i < THEMES.length; i += 2) {
-                      View[] pair = new View[2];
-                      for (int j = 0; j < 2; j++) {
-                          final int n = i + j;
-                          Button t = button((n == theme() ? "✓ " : "") + THEMES[n], COLORS[n][1], () -> useTheme(n));
-                          t.setTextColor(Color.parseColor("#" + COLORS[n][3]));
-                          GradientDrawable g = new GradientDrawable();
-                          g.setColor(Color.parseColor("#" + COLORS[n][0]));
-                          g.setCornerRadius(dp(18));
-                          g.setStroke(dp(n == theme() ? 3 : 1), Color.parseColor("#" + COLORS[n][2]));
-                          t.setBackground(new InsetDrawable(g, dp(3)));
-                          pair[j] = t;
-                      }
-                      row(box, pair);
-                  }
+                  themes(box);
+                  choices(box, "خلفية النجوم", "stars", "on", new String[]{"مفعلة", "مطفية"}, new String[]{"on", "off"});
+                  box.addView(action(dark ? "☀ الوضع الفاتح" : "🌙 الوضع الداكن", () -> {
+                      getPreferences(MODE_PRIVATE).edit().putBoolean("dark", !dark).apply();
+                      recreate();
+                  }), -1, dp(52));
+                  swatches(box, "اللون الرئيسي", "accent", new String[]{"3B82F6", "FF6B00", "10B981", "8B5CF6", "EF4444"});
+                  swatches(box, "لون الأزرار", dark ? "keyDark" : "keyLight", dark
+                          ? new String[]{"171B26", "000000", "37474F", "1A237E", "3E2723", "1B3A2B", "4A148C", "5C1A1A", "004D40", "424242",
+                             "0D47A1", "880E4F", "4E342E", "263238", "6D5200"}
+                          : new String[]{"FFFFFF", "E3F2FD", "E8F5E9", "FFF3E0", "F3E5F5", "FFEBEE", "E0F7FA", "FFFDE7", "ECEFF1", "D7CCC8",
+                             "BBDEFB", "F8BBD0", "C8E6C9", "FFE0B2", "E1BEE7"});
+                  swatches(box, "لون الخلفية", dark ? "bgDark" : "bgLight", dark
+                          ? new String[]{"0B0F19", "000000", "0D1B2A", "1B1020", "0F1A14",
+                             "1A0F0F", "12172B", "1C1A10", "082024", "20222A",
+                             "6A0F3C", "0B3D91", "005F56", "7A1F00", "4B0082",
+                             "145A32", "8B0000", "004E64", "5B3A00", "2E1A8E"}
+                          : new String[]{"F3F5FA", "FFFFFF", "E8EEF7", "F7F1E8", "EAF4EC",
+                             "FDEFF3", "F1ECF9", "FFF8E1", "E6F6F8", "E9E9E9"});
                   choices(box, "شكل الأزرار", "radius", "16", new String[]{"دائري", "ناعم", "مربع"}, new String[]{"30", "14", "4"});
                   choices(box, "أشكال إضافية", "shape", "normal", new String[]{"عادي", "ورقة", "قطرة"}, new String[]{"normal", "leaf", "drop"});
                   choices(box, "نمط الأزرار", "style", "fill", new String[]{"ممتلئ", "بإطار"}, new String[]{"fill", "line"});
                   choices(box, "حجم الأزرار", "size", "46", new String[]{"صغير", "وسط", "كبير"}, new String[]{"40", "46", "54"});
+                  label(box, "© 2026 هاني\nجميع الحقوق محفوظة");
               }
 
               // ---------- files ----------
@@ -786,13 +772,18 @@ jobs:
 
               // ---------- remote ----------
               private void press(String code) {
+                  if (tx != null) {
+                      tx.animate().cancel();
+                      tx.setAlpha(1f);
+                      tx.animate().alpha(0f).setDuration(450);
+                  }
                   io.execute(() -> send("{\"request\":\"1040\",\"array\":[{\"KeyValue\":\"" + code + "\"}]}"));
               }
 
               private Button key(String text, String code, String color) {
                   Button b = button(text, color, () -> press(code));
                   // arrows repeat while held
-                  if (code.matches("[1-4]|35|36")) b.setOnLongClickListener(v -> {
+                  if (code.matches("[1-4]")) b.setOnLongClickListener(v -> {
                       v.post(new Runnable() {
                           public void run() {
                               if (!v.isPressed()) return;
@@ -856,122 +847,152 @@ jobs:
                   box.addView(r);
               }
 
-              private void remote(LinearLayout box) {
+
+          private void remote(LinearLayout box) {
               LinearLayout numbers = column();
               keys(numbers, "1:13,2:14,3:15");
               keys(numbers, "4:16,5:17,6:18");
               keys(numbers, "7:19,8:20,9:21");
               numbers.setVisibility(View.GONE);
-              LinearLayout more = column();
-              keys(more, "ترجمة:31,BISS:38,دقة:24,أبعاد:25");
-              more.setVisibility(View.GONE);
+
+              // top bar: mute on the right, title, power on the left
+              LinearLayout head = new LinearLayout(this);
+              head.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+              head.setGravity(Gravity.CENTER_VERTICAL);
+              head.addView(circle("23", null, R.drawable.i_mute), dp(54), dp(54));
+              LinearLayout middle = column();
+              TextView title = label(middle, "اختيار الرسيفر");
+              title.setTextSize(19);
+              title.setTypeface(Typeface.DEFAULT_BOLD);
+              title.setPadding(0, 0, 0, 0);
+              title.setOnClickListener(v -> show(4));
+              tx = label(middle, "● TX");
+              tx.setTextSize(11);
+              tx.setPadding(0, 0, 0, 0);
+              tx.setTextColor(0xFF7DD3FC);
+              tx.setAlpha(0f);
+              head.addView(middle, new LinearLayout.LayoutParams(0, -2, 1));
+              head.addView(circle("42", "C62F3D", R.drawable.i_power), dp(54), dp(54));
+              box.addView(head);
+
+              grid(box, key("TV/R", "22", null, R.drawable.i_tv), key("REC", "43", null, R.drawable.i_rec), key("INFO", "57", null, R.drawable.i_info));
+              grid(box, key("EPG", "32", null, R.drawable.i_epg), key("FAV", "33", null, R.drawable.i_fav), key("SAT", "30", null, R.drawable.i_sat));
 
               FrameLayout pad = new FrameLayout(this);
               pad.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-              pad.setBackground(new Orbit());
+              GradientDrawable ring = new GradientDrawable();
+              ring.setShape(GradientDrawable.OVAL);
+              ring.setColor(Color.parseColor("#" + keyColor()));
+              ring.setStroke(dp(2), Color.parseColor("#" + accent()));
+              pad.setBackground(ring);
               String[][] dirs = {{"▲", "1"}, {"▼", "2"}, {"◀", "3"}, {"▶", "4"}};
               int[] at = {Gravity.TOP | Gravity.CENTER_HORIZONTAL, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL,
                       Gravity.LEFT | Gravity.CENTER_VERTICAL, Gravity.RIGHT | Gravity.CENTER_VERTICAL};
               for (int i = 0; i < 4; i++) {
                   Button arrow = key(dirs[i][0], dirs[i][1], null);
                   arrow.setBackgroundColor(Color.TRANSPARENT);
-                  arrow.setTextSize(18);
-                  pad.addView(arrow, new FrameLayout.LayoutParams(dp(72), dp(72), at[i]));
+                  pad.addView(arrow, new FrameLayout.LayoutParams(dp(68), dp(68), at[i]));
               }
               Button ok = key("OK", "5", accent());
-              ok.setTextColor(tone(4));
-              ok.setTextSize(20);
-              ok.setBackground(oval(tone(2)));
+              ok.setBackground(oval(accent()));
+              ok.setTextSize(22);
               pad.addView(ok, new FrameLayout.LayoutParams(dp(92), dp(92), Gravity.CENTER));
-              LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(250), dp(250));
+              LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(218), dp(218));
               lp.gravity = Gravity.CENTER_HORIZONTAL;
-              lp.setMargins(0, dp(8), 0, dp(8));
+              lp.setMargins(0, dp(10), 0, dp(10));
               box.addView(pad, lp);
 
-              LinearLayout volume = card(box, 0);
-              volume.setOrientation(LinearLayout.HORIZONTAL);
-              volume.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-              volume.setGravity(Gravity.CENTER_VERTICAL);
-              Button down = key("−", "36", COLORS[theme()][0]);
-              Button mute = key("", "23", null, R.drawable.i_mute);
-              Button up = key("+", "35", COLORS[theme()][0]);
-              for (Button b : new Button[]{down, up}) {
-                  b.setTextColor(tone(3));
-                  b.setTextSize(22);
-                  b.setBackground(oval(tone(0)));
-              }
-              mute.setBackgroundColor(Color.TRANSPARENT);
-              mute.getCompoundDrawables()[1].setTint(tone(2));
-              volume.addView(down, new LinearLayout.LayoutParams(dp(52), dp(52)));
-              volume.addView(mute, new LinearLayout.LayoutParams(0, dp(52), 1));
-              volume.addView(up, new LinearLayout.LayoutParams(dp(52), dp(52)));
-
-              LinearLayout bars = new LinearLayout(this);
-              bars.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-              String[][] hues = {{"11", "3B82F6"}, {"10", "F59E0B"}, {"9", "22C55E"}, {"8", "EF4444"}};
-              for (String[] h : hues) {
-                  Button b = key("", h[0], h[1]);
-                  GradientDrawable line = new GradientDrawable();
-                  line.setColor(Color.parseColor("#" + h[1]));
-                  line.setCornerRadius(dp(6));
-                  b.setBackground(new InsetDrawable(line, dp(4), dp(10), dp(4), dp(10)));
-                  b.setMinHeight(0);
-                  b.setMinimumHeight(0);
-                  bars.addView(b, new LinearLayout.LayoutParams(0, dp(34), 1));
-              }
-              box.addView(bars);
-
-              grid(box, key("MENU", "6", null, R.drawable.i_menu), key("AUDIO", "54", null, R.drawable.i_audio),
-                      key("EXIT", "7", null, R.drawable.i_exit), key("INFO", "57", null, R.drawable.i_info));
-              grid(box, key("EPG", "32", null, R.drawable.i_epg), key("FAV", "33", null, R.drawable.i_fav),
-                      key("SAT", "30", null, R.drawable.i_sat), key("TV/R", "22", null, R.drawable.i_tv));
+              grid(box, key("MENU", "6", null, R.drawable.i_menu), key("AUDIO", "54", null, R.drawable.i_audio), key("EXIT", "7", null, R.drawable.i_exit));
               Button num = action("123", () -> flip(numbers));
               icon(num, R.drawable.i_num);
-              Button gear = action("ضبط", () -> flip(more));
+              Button gear = action("", () -> show(3));
               icon(gear, R.drawable.i_settings);
-              grid(box, key("REC", "43", null, R.drawable.i_rec), key("بحث", "39", null, R.drawable.i_search), num, gear);
+              grid(box, num, key("بحث", "39", null, R.drawable.i_search), gear);
               box.addView(numbers);
-              box.addView(more);
-          }
-          // the dial: a dotted orbit, a disc and two small satellites
-          private class Orbit extends Drawable {
-              private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+              keys(box, "ترجمة:31,BISS:38,دقة:24,أبعاد:25");
 
-              @Override
-              public void draw(Canvas c) {
-                  float x = getBounds().exactCenterX(), y = getBounds().exactCenterY();
-                  float r = Math.min(x, y) - dp(5);
-                  p.setStyle(Paint.Style.STROKE);
-                  p.setStrokeWidth(dp(1));
-                  p.setColor(tone(2));
-                  p.setAlpha(90);
-                  p.setPathEffect(new DashPathEffect(new float[]{dp(2), dp(7)}, 0));
-                  c.drawCircle(x, y, r, p);
-                  p.setPathEffect(null);
-                  p.setStyle(Paint.Style.FILL);
-                  p.setColor(tone(1));
-                  c.drawCircle(x, y, r - dp(12), p);
-                  p.setStyle(Paint.Style.STROKE);
-                  p.setColor(tone(2));
-                  p.setAlpha(120);
-                  c.drawCircle(x, y, r - dp(12), p);
-                  p.setStyle(Paint.Style.FILL);
-                  p.setColor(tone(0));
-                  c.drawCircle(x, y, dp(55), p);
-                  p.setColor(tone(2));
-                  c.drawCircle(x + r * 0.83f, y - r * 0.56f, dp(5), p);
-                  c.drawCircle(x - r * 0.83f, y + r * 0.56f, dp(3), p);
+              LinearLayout colors = new LinearLayout(this);
+              colors.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+              String[][] c = {{"8", "F26470", "B9202F"}, {"9", "3CCB7F", "137A45"}, {"10", "FFD75A", "C79200"}, {"11", "5C9DFF", "1B55C9"}};
+              for (String[] one : c) {
+                  Button b = key("●", one[0], one[1]);
+                  b.setTextSize(9);
+                  b.setPadding(0, 0, 0, 0);
+                  b.setMinHeight(0);
+                  b.setMinimumHeight(0);
+                  GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                          new int[]{Color.parseColor("#" + one[1]), Color.parseColor("#" + one[2])});
+                  g.setCornerRadius(dp(20));
+                  b.setBackground(new InsetDrawable(new RippleDrawable(ColorStateList.valueOf(0x66FFFFFF), g, null), dp(5)));
+                  colors.addView(b, new LinearLayout.LayoutParams(0, dp(46), 1));
               }
-
-              @Override
-              public void setAlpha(int a) { }
-
-              @Override
-              public void setColorFilter(ColorFilter f) { }
-
-              @Override
-              public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+              box.addView(colors);
           }
+
+          private Drawable oval(String fill) {
+              GradientDrawable g = new GradientDrawable();
+              g.setShape(GradientDrawable.OVAL);
+              g.setColor(Color.parseColor("#" + fill));
+              g.setStroke(dp(1), 0x66FFFFFF);
+              return new RippleDrawable(ColorStateList.valueOf(0x66FFFFFF), g, null);
+          }
+
+          private Button circle(String code, String fill, int res) {
+              Button b = key("", code, fill, res);
+              b.setBackground(oval(fill != null ? fill : keyColor()));
+              return b;
+          }
+
+          private void themes(LinearLayout box) {
+              label(box, "🎨 الثيمات").setTextSize(18);
+              String[] list = {
+                  "كحلي فضائي,101D3D,12151F,2563EB",
+                  "أزرق ملكي,0B2A6B,0A1024,1D4ED8",
+                  "محيطي,06324A,08141D,0369A1",
+                  "سماوي,083F4A,0A161A,0E7490",
+                  "فيروزي,06403A,081715,0F766E",
+                  "زمردي,0B3D2A,0A1511,047857",
+                  "أخضر غابة,17351C,0C140D,15803D",
+                  "زيتوني,30360F,121308,4D7C0F",
+                  "ذهبي,3D2F0A,14110A,A16207",
+                  "برونزي,3F250C,150F0A,B45309",
+                  "برتقالي غروب,4A1E0B,170D0A,C2410C",
+                  "أحمر ياقوتي,45101A,160A0D,B91C1C",
+                  "عنابي,3B0A24,12080D,9F1239",
+                  "وردي,45102F,160A12,BE185D",
+                  "فوشيا,3D0C42,130916,A21CAF",
+                  "بنفسجي,2A1356,0F0B1C,7C3AED",
+                  "نيلي,1C1A55,0D0D1D,4F46E5",
+                  "رمادي فولاذي,27303F,11141A,475569",
+                  "فحمي,222222,0E0E0E,525252",
+                  "أسود OLED,000000,000000,2563EB",
+              };
+              LinearLayout r = null;
+              for (int i = 0; i < list.length; i++) {
+                  if (i % 4 == 0) {
+                      r = new LinearLayout(this);
+                      r.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+                      box.addView(r);
+                  }
+                  String[] t = list[i].split(",");
+                  boolean on = dark && pref("bgDark", "101D3D").equals(t[1]) && accent().equals(t[3]);
+                  Button b = button((on ? "✓\n" : "●\n") + t[0], t[1], () -> {
+                      getPreferences(MODE_PRIVATE).edit().putBoolean("dark", true)
+                              .putString("bgDark", t[1]).putString("bg2", t[2])
+                              .putString("accent", t[3]).putString("keyDark", "1FFFFFFF").apply();
+                      recreate();
+                  });
+                  b.setTextSize(11);
+                  b.setPadding(0, 0, 0, 0);
+                  GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                          new int[]{Color.parseColor("#" + t[1]), Color.parseColor("#" + t[2])});
+                  g.setCornerRadius(dp(14));
+                  g.setStroke(dp(on ? 3 : 2), Color.parseColor("#" + t[3]));
+                  b.setBackground(new InsetDrawable(g, dp(3)));
+                  r.addView(b, new LinearLayout.LayoutParams(0, dp(72), 1));
+              }
+          }
+
           private void grid(LinearLayout box, View... views) {
           LinearLayout r = new LinearLayout(this);
           r.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
@@ -1000,7 +1021,8 @@ jobs:
           open.setBackgroundColor(Color.TRANSPARENT);
           c.addView(open, new LinearLayout.LayoutParams(0, dp(64), 1));
           c.addView(button("تفعيل", theme, () -> {
-          useTheme(theme.equals("3B82F6") ? 1 : 5);
+          save("accent", theme);
+          recreate();
           }), new LinearLayout.LayoutParams(dp(84), dp(44)));
           }
               private void flip(View v) {
@@ -1039,7 +1061,7 @@ jobs:
                   for (int i = 0; i < items.length; i++) {
                       String[] p = items[i].split(":");
                       views[i] = button(p[0], p.length > 2 ? p[2] : null,
-                          () -> io.execute(() -> send("{\"request\":\"1040\",\"array\":[{\"KeyValue\":\"" + p[1] + "\"}]}")));
+                          () -> press(p[1]));
                   }
                   row(parent, views);
               }
@@ -1054,7 +1076,7 @@ jobs:
                   b.setAllCaps(false);
                   b.setTextSize(text.equals("●") ? 18 : 15);
                   String fill = color != null ? color : keyColor();
-                  b.setTextColor(color == null ? tone(3) : Color.luminance(Color.parseColor("#" + fill)) < 0.4f ? Color.WHITE : Color.BLACK);
+                  b.setTextColor(color != null || dark || Color.luminance(Color.parseColor("#" + fill)) < 0.4f ? Color.WHITE : Color.BLACK);
                   b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
                   GradientDrawable shape = new GradientDrawable();
                   shape.setColor(Color.parseColor("#" + fill));
@@ -1065,8 +1087,8 @@ jobs:
                   if (form.equals("drop")) shape.setCornerRadii(new float[]{big, big, big, big, small, small, big, big});
                   if (color == null && pref("style", "fill").equals("line")) shape.setStroke(dp(2), Color.parseColor("#" + accent()));
                   b.setBackground(new InsetDrawable(new RippleDrawable(
-                      ColorStateList.valueOf(0x55888888), shape, null), dp(3)));
-                  if (color == null && dark) shape.setStroke(dp(1), (tone(2) & 0xFFFFFF) | 0x33000000);
+                      ColorStateList.valueOf(Color.parseColor("#88" + accent())), shape, null), dp(3)));
+                  if (color == null && dark) shape.setStroke(dp(1), 0x1AFFFFFF);
           b.setStateListAnimator(null);
                   b.setOnClickListener(v -> {
                       v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
@@ -1492,11 +1514,6 @@ jobs:
 
               private static final int RATE = 16000, MAX_DELAY = 120, FRAMES = 3000, LISTEN = 400;
               private final Activity app;
-          private static int BG = 0xFF08070A, CARD = 0xFF15131A, ACC = 0xFFE3BD58, TEXT = 0xFFF4EEDD, ON = 0xFF1A1405;
-
-          static void colors(int bg, int card, int accent, int text, int on) {
-              BG = bg; CARD = card; ACC = accent; TEXT = text; ON = on;
-          }
               private final ExecutorService pool = Executors.newFixedThreadPool(3);
               private final Map<String, Bitmap> logos = new ConcurrentHashMap<>();
               private static ExoPlayer player;
@@ -1645,9 +1662,9 @@ jobs:
                   Button b = new Button(app);
                   b.setText(text);
                   b.setAllCaps(false);
-                  b.setTextColor(TEXT);
-                  GradientDrawable shape = round(CARD, 24);
-                  shape.setStroke(dp(1), (ACC & 0xFFFFFF) | 0x66000000);
+                  b.setTextColor(Color.WHITE);
+                  GradientDrawable shape = round(0xFF262B36, 24);
+                  shape.setStroke(dp(1), 0x1AFFFFFF);
                   b.setBackground(shape);
           b.setStateListAnimator(null);
                   b.setOnClickListener(v -> run.run());
@@ -1760,11 +1777,11 @@ jobs:
                   box.setOrientation(LinearLayout.VERTICAL);
                   box.setPadding(dp(12), dp(12), dp(12), dp(8));
                   box.setKeepScreenOn(true);
-                  box.setBackground(round(BG, 24));
+                  box.setBackground(round(0xFF141821, 24));
                   TextView name = new TextView(app);
                   name.setText(playing.name);
                   name.setTextSize(20);
-                  name.setTextColor(TEXT);
+                  name.setTextColor(Color.WHITE);
                   name.setGravity(Gravity.CENTER);
                   name.setPadding(0, dp(4), 0, dp(10));
                   box.addView(name);
@@ -1773,7 +1790,7 @@ jobs:
                   logo(img, playing);
                   TextView state = new TextView(app);
                   state.setGravity(Gravity.CENTER);
-                  state.setTextColor(ACC);
+                  state.setTextColor(0xFFFFC94D);
                   state.setPadding(0, dp(8), 0, dp(8));
                   state.setText(status);
                   stateView = state;
@@ -1798,10 +1815,9 @@ jobs:
                   FrameLayout slot = new FrameLayout(app);
                   ImageView finger = new ImageView(app);
                   finger.setImageResource(R.drawable.i_finger);
-                  finger.setColorFilter(ACC);
                   finger.setPadding(dp(16), dp(16), dp(16), dp(16));
-                  GradientDrawable halo = round(CARD, 48);
-                  halo.setStroke(dp(2), ACC);
+                  GradientDrawable halo = round(0xFF1D222D, 48);
+                  halo.setStroke(dp(2), 0xFFFFC94D);
                   finger.setBackground(halo);
                   finger.setContentDescription("مزامنة");
                   Waves waves = new Waves(app);
@@ -1837,7 +1853,7 @@ jobs:
                   });
                   open = dialog;
                   dialog.show();
-                  dialog.getWindow().setBackgroundDrawable(round(BG, 24));
+                  dialog.getWindow().setBackgroundDrawable(round(0xFF141821, 24));
                   dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                       if (overlayAllowed()) dialog.dismiss();
                       else app.startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
@@ -1947,7 +1963,7 @@ jobs:
                   });
                   int saved = look().getInt("alpha", 100);
                   t3.setText("وضوح المشغّل: " + saved + "%");
-                                clear.setProgress(saved - 30);
+                  clear.setProgress(saved - 30);
                   box.addView(clear);
 
                   ScrollView scroll = new ScrollView(app);
@@ -1985,7 +2001,7 @@ jobs:
                   TextView t = new TextView(ctx);
                   float one = ctx.getResources().getDisplayMetrics().density;
                   t.setText(text);
-                  t.setTextColor(TEXT);
+                  t.setTextColor(Color.WHITE);
                   t.setTextSize(16);
                   t.setGravity(Gravity.CENTER);
                   t.setMinWidth((int) (40 * one));
@@ -2005,10 +2021,10 @@ jobs:
                   int pad = (int) (8 * one);
                   box.setPadding(pad, pad, pad, pad);
                   GradientDrawable back = new GradientDrawable();
-                  back.setColor(BG);
+                  back.setColor(0xFF141821);
                   if (shape == 2) back.setShape(GradientDrawable.OVAL);
                   else back.setCornerRadius(16 * one);
-                  back.setStroke((int) Math.max(1, one), ACC);
+                  back.setStroke((int) Math.max(1, one), 0xFFFFC94D);
                   box.setBackground(back);
 
                   TextView name = chip(playing.name);
@@ -2190,7 +2206,7 @@ jobs:
 
               private static final class Waves extends View {
                   private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-                  private final int[] shades = {ACC, (ACC & 0xFFFFFF) | 0xB3000000, (ACC & 0xFFFFFF) | 0x66000000};
+                  private final int[] shades = {0xFFFFC94D, 0xB3FFC94D, 0x66FFC94D};
 
                   Waves(Context c) { super(c); }
 
