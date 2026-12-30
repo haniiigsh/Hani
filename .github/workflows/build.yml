@@ -2530,5 +2530,3 @@ jobs:
         with:
           name: SatRemote
           path: app/build/outputs/apk/debug/app-debug.apk
-
-      
